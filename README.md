@@ -216,38 +216,33 @@ sequenceDiagram
 
 #### 文件下载
 
-`DownloadSystem` 基于 `UnityWebRequest` + `DownloadHandlerFile` 边下边写本地文件（不占内存），同样经 `HttpRequestDriver` 投递主线程启动协程；失败删半截文件并延迟 3 秒重试（最多 3 次），`ClearDownLoad` 可取消。
+`DownloadSystem` 在 Unity 主线程通过 `DownloadHandlerFile` 流式写入目标目录中的独立临时文件，响应成功后再移动或替换正式文件。失败和取消会清理临时文件，旧文件在提交成功前仍可读取。
+
+`RequestDownload` 保留原签名。需要单独取消时，可以改用参数相同的 `RequestDownloadTask`，并调用返回句柄的 `Cancel()`。取消后可通过 `IsDone` 判断清理何时完成。`ClearDownLoad()` 可取消所有已提交任务。同一规范化路径已有任务时，后来的请求会收到一次 `complete(null)`。主动取消会抑制完成回调。
 
 ```mermaid
 sequenceDiagram
     participant Biz as 游戏业务
     participant DS as DownloadSystem
-    participant Drv as HttpRequestDriver 主线程
     participant UWR as UnityWebRequest DownloadHandlerFile
     participant Disk as 本地文件
 
-    Biz->>DS: RequestDownload url/savePath/回调
-    DS->>Drv: Enqueue 记录活动任务并启动协程
-    Drv->>DS: StartDownloadCoroutine
-    DS->>Disk: 删旧文件, 建目录
-    DS->>UWR: new GET 请求, SendWebRequest
-    loop 每帧直到完成或取消
-        UWR-->>DS: downloadProgress
-        DS-->>Biz: progress
-    end
-    UWR->>Disk: 边下边写
-    alt 成功
-        DS-->>Biz: progress 1, complete url
-    else 失败
-        DS->>Disk: 删除半截文件
-        alt 重试不超过 3 次
-            DS->>Drv: RetryDelayed 3s 重新入队
-        else 超过上限
-            DS-->>Biz: complete null
+    Biz->>DS: 请求下载
+    alt 目标路径已被占用
+        DS-->>Biz: complete null
+    else 预留目标路径
+        DS->>UWR: Unity 主线程发送 GET
+        UWR->>Disk: 流式写入同目录临时文件
+        alt 下载成功
+            DS->>Disk: 关闭写入并移动或替换目标
+            DS-->>Biz: 提交成功返回 URL，失败返回 null
+        else 传输失败
+            DS->>Disk: 删除临时文件
+            DS->>DS: 等待 3 秒重试，最多 3 次
+        else 取消
+            DS->>UWR: Abort 并释放请求
+            DS->>Disk: 删除临时文件
         end
-    else 用户取消 ClearDownLoad
-        DS->>UWR: Abort
-        DS->>Disk: 删除半截文件
     end
 ```
 

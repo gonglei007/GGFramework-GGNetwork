@@ -1,20 +1,14 @@
-using UnityEngine;
 using System;
-using SimpleJson;
-using System.Net;
-using System.IO;
-using System.Timers;
-using System.Collections;
 using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Threading;
+using UnityEngine;
 using UnityEngine.Networking;
 
 namespace GGFramework.GGNetwork
 {
-    /**
-     * 文件下载管理。
-     * 基于 Unity 原生 UnityWebRequest（DownloadHandlerFile 边下边写本地文件），不依赖第三方 HTTP 库。
-     * TBD: GL - 是否需要支持断点续传？——暂时可以不用。
-     */
     public class DownloadSystem : Singleton<DownloadSystem>
     {
         public class RequestItem
@@ -24,11 +18,7 @@ namespace GGFramework.GGNetwork
             public Action<float> Progress;
             public Action<int> Total;
             public Action<string> Complete;
-
-            /// <summary>已重试次数（内部使用，防无限重试）。</summary>
             public int RetryCount;
-
-            /// <summary>取消标志（ClearDownLoad 置位，下载循环据此中止）。</summary>
             public bool Cancelled;
 
             public RequestItem(string url, string savepath, Action<float> progress, Action<int> total, Action<string> complete)
@@ -41,25 +31,58 @@ namespace GGFramework.GGNetwork
             }
         }
 
+        public sealed class DownloadTask
+        {
+            internal DownloadTask(RequestItem item) { Item = item; }
+
+            internal readonly RequestItem Item;
+            internal bool Finished;
+            internal bool HasReservation;
+            internal string Rejection;
+            internal string TempPath;
+            internal UnityWebRequest Request;
+            internal double RetryAt;
+            internal float LastProgress;
+
+            public bool IsDone { get { lock (Gate) return Finished; } }
+
+            public bool IsCancellationRequested { get { lock (Gate) return Item.Cancelled; } }
+
+            /// <summary>
+            /// Requests cancellation before commit. The path remains reserved until cleanup finishes.
+            /// </summary>
+            public bool Cancel()
+            {
+                lock (Gate)
+                {
+                    if (Finished || Item.Cancelled) return false;
+                    Item.Cancelled = true;
+                    return true;
+                }
+            }
+        }
+
         public Action<string, string, bool, Action<bool>> onDialog = null;
-
-        public static int FragmentSize = 1024 * 1024 * 1; //保留：兼容引用（原生下载不分片）
-        public static int DOWNLOAD_SERVER_DATA_COUNT = 0;//下载服务器数据的次数
-        public static int DOWNLOAD_TIMEOUT = 25000;//下载超时（毫秒）
-
-        private Action<JsonObject> verifyFileDownloadCallback = null;
-        private Action fileDownloadCallback = null;
-        private JsonObject verifyFileObject = null;
-        private Timer timer = new Timer(DOWNLOAD_TIMEOUT);
-
+        public static int FragmentSize = 1024 * 1024;
+        public static int DOWNLOAD_SERVER_DATA_COUNT = 0;
+        public static int DOWNLOAD_TIMEOUT = 25000;
         public static bool IgnoreSSLErrors = false;
 
-        /// <summary>当前正在下载的任务集合（用于取消）。</summary>
-        private readonly List<RequestItem> m_ActiveDownloads = new List<RequestItem>();
+        private const int MaxRetries = 3;
+        private const double RetryDelaySeconds = 3;
+        private static readonly object Gate = new object();
+        private static readonly Dictionary<string, DownloadTask> Reservations = new Dictionary<string, DownloadTask>(
+            Path.DirectorySeparatorChar == '\\' || RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+                ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+        private readonly HashSet<DownloadTask> tasks = new HashSet<DownloadTask>();
+        private readonly List<DownloadTask> updateTasks = new List<DownloadTask>();
+        private bool accepting;
+        private int mainThread;
 
         public DownloadSystem()
         {
-            // 仅对 .NET 系统网络栈(如 BestHTTP/HttpWebRequest)生效；UnityWebRequest 走 Unity 原生网络栈，不受此影响。
+            // Legacy setting for the .NET stack. UnityWebRequest uses Unity's native stack.
             if (IgnoreSSLErrors)
             {
                 ServicePointManager.ServerCertificateValidationCallback = (s, cert, chain, ssl) => true;
@@ -68,179 +91,244 @@ namespace GGFramework.GGNetwork
 
         public void Awake()
         {
-            // 确保主线程调度器已创建：UnityWebRequest 必须主线程发送。
-            // HttpRequestDriver 为 MonoBehaviour，需在主线程实例化。
+            mainThread = Thread.CurrentThread.ManagedThreadId;
             HttpRequestDriver.EnsureInstance();
         }
 
-        /// <summary>
-        /// 请求下载文件到本地。
-        /// 基于 UnityWebRequest.DownloadHandlerFile：边下边写盘，不占用内存。
-        /// </summary>
-        /// <param name="url">下载地址</param>
-        /// <param name="downloadPath">本地保存路径</param>
-        /// <param name="progress">进度回调 (0.0~1.0)</param>
-        /// <param name="total">总大小回调节字</param>
-        /// <param name="complete">完成回调（参数为下载完成的 Url）</param>
+        private void OnEnable()
+        {
+            lock (Gate) accepting = true;
+        }
+
         public void RequestDownload(string url, string downloadPath, Action<float> progress, Action<int> total, Action<string> complete)
         {
-            var item = new RequestItem(url, downloadPath, progress, total, complete);
-            // 投递到主线程：添加活动记录 + 启动下载协程（线程安全；实例确保已在 Awake 创建）
-            HttpRequestDriver.Enqueue(() =>
-            {
-                m_ActiveDownloads.Add(item);
-                StartDownloadCoroutine(item);
-            });
-        }
-
-        /// <summary>启动单个下载协程（在主线程执行，挂在本 MonoBehaviour 上以支持 ClearDownLoad 取消）。</summary>
-        private void StartDownloadCoroutine(RequestItem item)
-        {
-            if (item == null || item.Cancelled) return;
-            StartCoroutine(DownloadCoroutine(item));
-        }
-
-        private IEnumerator DownloadCoroutine(RequestItem item)
-        {
-            string url = item.Url;
-            string savePath = item.SavePath;
-
-            // 删旧文件，确保目录存在
-            if (File.Exists(savePath))
-            {
-                File.Delete(savePath);
-            }
-            string dir = Path.GetDirectoryName(savePath);
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            UnityWebRequest.Result result = UnityWebRequest.Result.InProgress;
-            float finalProgress = 0f;
-            string errorMsg = "";
-            long responseCode = 0;
-            bool cancelled = false;
-
-            using (var uwr = new UnityWebRequest(url, UnityWebRequest.kHttpVerbGET))
-            {
-                // 原生边下边写本地文件，避免大文件占用内存
-                uwr.downloadHandler = new DownloadHandlerFile(savePath);
-                uwr.timeout = DOWNLOAD_TIMEOUT > 0 ? DOWNLOAD_TIMEOUT / 1000 : 0;
-
-                var op = uwr.SendWebRequest();
-                float lastProgress = -1f;
-                while (!op.isDone && !item.Cancelled)
-                {
-                    // 进度回调：仅在变化时触发，减少无谓回调
-                    float p = uwr.downloadProgress;
-                    if (item.Progress != null && Mathf.Abs(p - lastProgress) > 0.001f)
-                    {
-                        lastProgress = p;
-                        item.Progress(p);
-                    }
-                    yield return null;
-                }
-
-                if (item.Cancelled)
-                {
-                    // 用户主动取消：中止请求，不做失败重试
-                    cancelled = true;
-                    try { uwr.Abort(); } catch (Exception) { }
-                }
-                else
-                {
-                    // 总大小（Content-Length）
-                    if (item.Total != null)
-                    {
-                        string cl = uwr.GetResponseHeader("Content-Length");
-                        if (int.TryParse(cl, out int totalSize))
-                        {
-                            item.Total(totalSize);
-                        }
-                    }
-
-                    result = uwr.result;
-                    finalProgress = uwr.downloadProgress;
-                    errorMsg = uwr.error ?? "";
-                    responseCode = uwr.responseCode;
-                }
-            } // using 块结束，释放 DownloadHandlerFile 文件句柄
-
-            if (cancelled)
-            {
-                // 取消：删掉半截文件，干净结束，不回调、不重试
-                try { if (File.Exists(savePath)) File.Delete(savePath); } catch (Exception) { }
-                m_ActiveDownloads.Remove(item);
-            }
-            else if (result == UnityWebRequest.Result.Success)
-            {
-                if (item.Progress != null && finalProgress < 1f) item.Progress(1f);
-                m_ActiveDownloads.Remove(item);
-                if (item.Complete != null) item.Complete(url);
-            }
-            else
-            {
-                string status = string.IsNullOrEmpty(errorMsg)
-                    ? ("Download failed! result=" + result + " (HTTP " + responseCode + ")")
-                    : ("Download failed! " + errorMsg + " (HTTP " + responseCode + ")");
-                OnExceptionHandler(item, status);
-            }
+            RequestDownloadTask(url, downloadPath, progress, total, complete);
         }
 
         /// <summary>
-        /// 下载异常处理：删除半截文件，延迟 3 秒重试。
+        /// Streams into a sibling temporary file and commits only after a successful response.
+        /// Completion receives the URL on commit or null on failure, including a busy destination.
+        /// Cancellation suppresses completion. Callbacks run on Unity's main thread.
         /// </summary>
-        private void OnExceptionHandler(RequestItem item, string message)
+        public DownloadTask RequestDownloadTask(string url, string downloadPath, Action<float> progress,
+            Action<int> total, Action<string> complete)
         {
-            Debug.LogError("Download exception: " + message + "\n" + item.Url);
+            var task = new DownloadTask(new RequestItem(url, downloadPath, progress, total, complete));
             try
             {
-                if (File.Exists(item.SavePath))
+                if (string.IsNullOrWhiteSpace(url)) throw new ArgumentException("Download URL is empty.", nameof(url));
+                task.Item.SavePath = Path.GetFullPath(downloadPath);
+                if (string.IsNullOrEmpty(Path.GetFileName(task.Item.SavePath)))
+                    throw new ArgumentException("Download path must include a filename.", nameof(downloadPath));
+            }
+            catch (Exception error) when (error is ArgumentException || error is IOException || error is NotSupportedException)
+            {
+                task.Rejection = error.Message;
+            }
+
+            lock (Gate)
+            {
+                if (accepting)
                 {
-                    File.Delete(item.SavePath);
+                    if (task.Rejection == null)
+                    {
+                        task.HasReservation = Reservations.TryAdd(task.Item.SavePath, task);
+                        if (!task.HasReservation) task.Rejection = "Destination already has a download.";
+                    }
+                    tasks.Add(task);
+                    return task;
                 }
-            }
-            catch (Exception e)
-            {
-                Debug.LogError("[Download] delete file error: " + e.Message);
+                task.Finished = true;
             }
 
-            int retryN = item.RetryCount + 1;
-            if (retryN <= MAX_RETRY)
-            {
-                item.RetryCount = retryN;
-                StartCoroutine(RetryDelayed(item));
-            }
-            else
-            {
-                Debug.LogError("[Download] exceed max retry (" + MAX_RETRY + "), give up: " + item.Url);
-                m_ActiveDownloads.Remove(item);
-                if (item.Complete != null) item.Complete(null); // 经多次重试仍失败，以 null 结束
-            }
+            HttpRequestDriver.Enqueue(() => Invoke(complete, null));
+            return task;
         }
 
-        private IEnumerator RetryDelayed(RequestItem item)
+        /// <summary>Cancels all currently submitted downloads, including pending and retrying downloads.</summary>
+        public void ClearDownLoad() => CancelAll(stopAccepting: false);
+
+        private void OnDisable() => CancelAll(stopAccepting: true);
+
+        private void CancelAll(bool stopAccepting)
         {
-            yield return new WaitForSeconds(3f);
-            HttpRequestDriver.Enqueue(() => StartDownloadCoroutine(item));
-        }
-
-        /// <summary>
-        /// 清除所有下载任务（标记取消 + 停止所有下载/重试协程）。
-        /// </summary>
-        public void ClearDownLoad()
-        {
-            // 标记所有进行中的任务为取消
-            foreach (var item in m_ActiveDownloads)
+            List<DownloadTask> pending = null;
+            lock (Gate)
             {
-                if (item != null) item.Cancelled = true;
+                if (stopAccepting) accepting = false;
+                foreach (var task in tasks) task.Item.Cancelled = true;
+                if (mainThread == Thread.CurrentThread.ManagedThreadId)
+                    pending = new List<DownloadTask>(tasks);
             }
-            m_ActiveDownloads.Clear();
-            // 停止本 MonoBehaviour 上所有协程（下载协程 + 重试等待协程）
-            StopAllCoroutines();
+            if (pending == null) return;
+            foreach (var task in pending) Finish(task, false);
         }
 
-        private const int MAX_RETRY = 3;
+        private void Update()
+        {
+            lock (Gate) updateTasks.AddRange(tasks);
+            foreach (var task in updateTasks) Advance(task);
+            updateTasks.Clear();
+        }
+
+        private void Advance(DownloadTask task)
+        {
+            if (task.IsDone) return;
+            if (task.IsCancellationRequested || task.Rejection != null)
+            {
+                if (!task.IsCancellationRequested && task.Rejection != null) Debug.LogWarning("[Download] " + task.Rejection);
+                Finish(task, false);
+                return;
+            }
+
+            if (task.Request == null)
+            {
+                if (Time.realtimeSinceStartupAsDouble >= task.RetryAt) StartTransfer(task);
+                return;
+            }
+
+            var request = task.Request;
+            if (!request.isDone)
+            {
+                float progress = Mathf.Min(request.downloadProgress, 0.999f);
+                if (progress >= 0f && Mathf.Abs(progress - task.LastProgress) > 0.001f)
+                {
+                    task.LastProgress = progress;
+                    Invoke(task.Item.Progress, progress);
+                }
+                return;
+            }
+
+            bool succeeded = request.result == UnityWebRequest.Result.Success && request.responseCode != 206;
+            string failure = $"HTTP {request.responseCode}, {request.result}: {request.error}";
+            bool hasLength = int.TryParse(request.GetResponseHeader("Content-Length"), out int contentLength);
+            CloseRequest(task, abort: false);
+            if (hasLength && !task.IsCancellationRequested) Invoke(task.Item.Total, contentLength);
+            if (task.IsDone) return;
+            if (succeeded || task.IsCancellationRequested)
+            {
+                Finish(task, succeeded);
+                return;
+            }
+
+            Exception cleanupError = RemoveTempFile(task);
+            if (cleanupError != null || task.Item.RetryCount >= MaxRetries)
+            {
+                Debug.LogError(cleanupError == null ? "[Download] Retries exhausted: " + failure :
+                    "[Download] Could not clean up failed transfer: " + cleanupError.Message);
+                Finish(task, false);
+                return;
+            }
+
+            task.Item.RetryCount++;
+            task.RetryAt = Time.realtimeSinceStartupAsDouble + RetryDelaySeconds;
+            Debug.LogWarning("[Download] Retrying: " + failure);
+        }
+
+        private void StartTransfer(DownloadTask task)
+        {
+            string directory = Path.GetDirectoryName(task.Item.SavePath);
+            try
+            {
+                Directory.CreateDirectory(directory);
+                task.TempPath = Path.Combine(directory, ".ggdownload-" + Guid.NewGuid().ToString("N") + ".part");
+                task.LastProgress = -1;
+                task.Request = new UnityWebRequest(task.Item.Url, UnityWebRequest.kHttpVerbGET);
+                task.Request.downloadHandler = new DownloadHandlerFile(task.TempPath) { removeFileOnAbort = true };
+                task.Request.timeout = DOWNLOAD_TIMEOUT > 0 ? Math.Max(1, DOWNLOAD_TIMEOUT / 1000) : 0;
+                task.Request.SendWebRequest();
+            }
+            catch (Exception error)
+            {
+                Debug.LogError("[Download] Could not start transfer: " + error.Message);
+                Finish(task, false);
+            }
+        }
+
+        private void Finish(DownloadTask task, bool commit)
+        {
+            if (task.IsDone) return;
+            CloseRequest(task, abort: true);
+
+            bool committed = false;
+            bool cancelled;
+            Exception commitError = null;
+            Exception cleanupError;
+            lock (Gate)
+            {
+                if (task.Finished) return;
+                cancelled = task.Item.Cancelled;
+                if (commit && !cancelled)
+                {
+                    try
+                    {
+                        // Both files are on the same volume. Never delete the destination to make room.
+                        string destination = task.Item.SavePath;
+                        if (File.Exists(destination))
+                            File.Replace(task.TempPath, destination, null);
+                        else
+                            File.Move(task.TempPath, destination);
+                        task.TempPath = null;
+                        committed = true;
+                    }
+                    catch (Exception error)
+                    {
+                        commitError = error;
+                    }
+                }
+
+                cleanupError = RemoveTempFile(task);
+                if (task.HasReservation && Reservations.TryGetValue(task.Item.SavePath, out var owner) &&
+                    ReferenceEquals(owner, task)) Reservations.Remove(task.Item.SavePath);
+                tasks.Remove(task);
+                task.Finished = true;
+            }
+
+            if (commitError != null) Debug.LogError("[Download] Could not commit file: " + commitError.Message);
+            if (cleanupError != null) Debug.LogWarning("[Download] Could not remove temporary file: " + cleanupError.Message);
+            if (cancelled) return;
+            if (committed) Invoke(task.Item.Progress, 1f);
+            Invoke(task.Item.Complete, committed ? task.Item.Url : null);
+        }
+
+        private static void CloseRequest(DownloadTask task, bool abort)
+        {
+            var request = task.Request;
+            task.Request = null;
+            if (request == null) return;
+            try
+            {
+                if (abort && !request.isDone) request.Abort();
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[Download] Could not abort request: " + error.Message);
+            }
+            finally
+            {
+                request.Dispose();
+            }
+        }
+
+        private static Exception RemoveTempFile(DownloadTask task)
+        {
+            if (task.TempPath == null) return null;
+            try
+            {
+                File.Delete(task.TempPath);
+                task.TempPath = null;
+                return null;
+            }
+            catch (Exception error)
+            {
+                return error;
+            }
+        }
+
+        private static void Invoke<T>(Action<T> callback, T value)
+        {
+            try { callback?.Invoke(value); }
+            catch (Exception error) { Debug.LogException(error); }
+        }
     }
 }
