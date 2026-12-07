@@ -8,7 +8,7 @@
       "name": "network-editmode",
       "kind": "nunit",
       "platform": "EditMode",
-      "minimum": 162,
+      "minimum": 164,
       "graphics": false
     }
   ]

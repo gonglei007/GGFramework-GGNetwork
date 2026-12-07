@@ -1,158 +1,57 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using SimpleJson;
 using UnityEngine;
-using UnityEngine.Networking;
 using GGFramework.GGNetwork;
+using GGFramework.GGNetwork.Transport;
 
-/// <summary>
-/// 基于 UnityWebRequest 的 HTTP 请求实现。
-///
-/// 对应 BestHTTPRequest，将 BestHTTP 对游戏有用的能力（超时、Header 注入、
-/// 状态映射、异常信息、Form 上传）用 Unity 原生 UnityWebRequest 实现。
-///
-/// 线程模型：
-///   - CreatePostRequest / CreateGetRequest：在调用线程（通常主线程）创建并配置 webRequest。
-///   - SendRequest：可能被 HttpNetworkSystem 在子线程调用，因此不自接发送，
-///     而是经 HttpRequestDriver 投递到主线程，用协程执行 SendWebRequest()。
-///   - 请求完成后在主线程触发 HttpNetworkSystem.OnRequestFinished（框架统一处理
-///     成功/错误/超时，并回调业务）。
-/// </summary>
+// Legacy envelope/policy bridge. The native transport and disposal are shared
+// with the hosted raw API; legacy headers and OnRequestFinished policy stay here.
 internal class UnityWebRequestRequest : HTTPRequest
 {
-    private UnityWebRequest webRequest;
-    private Uri originalUri;
-    private States state = States.Initial;
-    private string exceptionMessage;
-    private HttpNetworkSystem.ExceptionAction exceptionAction;
-    private Action<JsonObject> callback;
-
-    public UnityWebRequestRequest(Uri uri)
+    Uri originalUri;
+    volatile States state = States.Initial;
+    string exceptionMessage;
+    RawHttpRequest descriptor;
+    RawHttpResponse response;
+    HttpNetworkSystem.ExceptionAction exceptionAction;
+    Action<JsonObject> callback;
+    public UnityWebRequestRequest(Uri uri) { originalUri = uri; }
+    public override Uri GetUri() => originalUri;
+    public override Uri GetCurrentUri() => response != null && Uri.TryCreate(response.Url, UriKind.Absolute, out var uri) ? uri : originalUri;
+    public override States GetState() => state;
+    public override string GetExceptionMessage() => string.IsNullOrEmpty(exceptionMessage) ? "Request Finished with Error! No Exception" : exceptionMessage;
+    Dictionary<string, string> Common()
     {
-        this.originalUri = uri;
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (HttpNetworkSystem.Token != null) headers["Authorization"] = "Bearer " + HttpNetworkSystem.Token;
+        if (NetworkConst.deviceUID != null) headers["x-deviceId"] = NetworkConst.deviceUID;
+        if (NetworkConst.channel != null) headers["x-channel"] = NetworkConst.channel;
+        if (NetworkConst.clientVersion != null) headers["x-version"] = NetworkConst.clientVersion;
+        return headers;
     }
-
-    public override Uri GetUri()
+    public override HTTPRequest CreatePostRequest(Uri uri, string contentType, byte[] bytes, HTTPForm form, HttpNetworkSystem.ExceptionAction action, Action<JsonObject> done)
     {
-        return originalUri;
+        originalUri = uri; response = null;
+        var headers = Common(); var unityForm = form?.GetUnityForm();
+        if (unityForm != null) { bytes = unityForm.data; foreach (var h in unityForm.headers) headers[h.Key] = h.Value; }
+        else if (!string.IsNullOrEmpty(contentType)) headers["Content-Type"] = contentType;
+        descriptor = new RawHttpRequest(uri.AbsoluteUri, "POST", bytes, headers, Math.Max(0, ServiceCenter.HttpRequestTimeout));
+        exceptionAction = action; callback = done; return this;
     }
-
-    public override Uri GetCurrentUri()
+    public override HTTPRequest CreateGetRequest(Uri uri, HttpNetworkSystem.ExceptionAction action, Action<JsonObject> done)
     {
-        if (webRequest != null && !string.IsNullOrEmpty(webRequest.url))
-        {
-            try { return new Uri(webRequest.url); } catch { }
-        }
-        return originalUri;
+        originalUri = uri; response = null;
+        descriptor = new RawHttpRequest(uri.AbsoluteUri, "GET", null, Common(), Math.Max(0, ServiceCenter.HttpRequestTimeout));
+        exceptionAction = action; callback = done; return this;
     }
-
-    public override States GetState()
-    {
-        return state;
-    }
-
-    public override string GetExceptionMessage()
-    {
-        if (string.IsNullOrEmpty(exceptionMessage)) exceptionMessage = "Request Finished with Error! No Exception";
-        return exceptionMessage;
-    }
-
-    public override HTTPRequest CreatePostRequest(Uri uri, string contentType, byte[] byteArray, HTTPForm form, HttpNetworkSystem.ExceptionAction exceptionAction, Action<JsonObject> callback)
-    {
-        this.originalUri = uri;
-        this.exceptionAction = exceptionAction;
-        this.callback = callback;
-
-        if (webRequest != null) { webRequest.Dispose(); webRequest = null; }
-
-        if (form != null)
-        {
-            // 使用 WWWForm（multipart/form-data）
-            WWWForm unityForm = form.GetUnityForm();
-            if (unityForm != null)
-            {
-                webRequest = UnityWebRequest.Post(uri, unityForm);
-            }
-            else
-            {
-                webRequest = new UnityWebRequest(uri, UnityWebRequest.kHttpVerbPOST);
-                webRequest.uploadHandler = new UploadHandlerRaw(byteArray);
-                webRequest.downloadHandler = new DownloadHandlerBuffer();
-                if (!string.IsNullOrEmpty(contentType)) webRequest.SetRequestHeader("Content-Type", contentType);
-            }
-        }
-        else
-        {
-            webRequest = new UnityWebRequest(uri, UnityWebRequest.kHttpVerbPOST);
-            webRequest.uploadHandler = new UploadHandlerRaw(byteArray);
-            webRequest.downloadHandler = new DownloadHandlerBuffer();
-            if (!string.IsNullOrEmpty(contentType)) webRequest.SetRequestHeader("Content-Type", contentType);
-        }
-
-        ApplyCommon(uri);
-        return this;
-    }
-
-    public override HTTPRequest CreateGetRequest(Uri uri, HttpNetworkSystem.ExceptionAction exceptionAction, Action<JsonObject> callback)
-    {
-        this.originalUri = uri;
-        this.exceptionAction = exceptionAction;
-        this.callback = callback;
-
-        if (webRequest != null) { webRequest.Dispose(); webRequest = null; }
-
-        webRequest = new UnityWebRequest(uri, UnityWebRequest.kHttpVerbGET);
-        webRequest.downloadHandler = new DownloadHandlerBuffer();
-
-        ApplyCommon(uri);
-        return this;
-    }
-
-    /// <summary>公共配置：超时 + 通用 Header 注入 + 确保下载处理器。</summary>
-    private void ApplyCommon(Uri uri)
-    {
-        // 必须提供 DownloadHandler，否则 responseCode/downlboardHandler 为空、GetData() 空。
-        if (webRequest != null && webRequest.downloadHandler == null)
-        {
-            webRequest.downloadHandler = new DownloadHandlerBuffer();
-        }
-
-        // Unity 原生只提供一个整体超时（秒）。用 HttpRequestTimeout；<=0 表示不超时。
-        webRequest.timeout = ServiceCenter.HttpRequestTimeout > 0 ? ServiceCenter.HttpRequestTimeout : 0;
-
-        if (HttpNetworkSystem.Token != null)
-        {
-            webRequest.SetRequestHeader("Authorization", "Bearer " + HttpNetworkSystem.Token);
-        }
-        if (NetworkConst.deviceUID != null)
-        {
-            webRequest.SetRequestHeader("x-deviceId", NetworkConst.deviceUID);
-        }
-        if (NetworkConst.channel != null)
-        {
-            webRequest.SetRequestHeader("x-channel", NetworkConst.channel);
-        }
-        if (NetworkConst.clientVersion != null)
-        {
-            webRequest.SetRequestHeader("x-version", NetworkConst.clientVersion);
-        }
-    }
-
     public override void SendRequest()
+    { HttpRequestDriver.Enqueue(() => HttpRequestDriver.Instance.StartCoroutineSafe(SendCoroutine())); }
+    IEnumerator SendCoroutine()
     {
-        // 可能被子线程调用（HttpNetworkSystem.DoSendRequest 在 TaskSystem 中）。
-        // 把真正的发送协程投递到主线程。
-        HttpRequestDriver.Enqueue(() =>
-        {
-            HttpRequestDriver.Instance.StartCoroutineSafe(SendCoroutine());
-        });
-    }
-
-    private IEnumerator SendCoroutine()
-    {
-        state = States.Processing;
-
-        if (webRequest == null)
+        state = States.Processing; exceptionMessage = null;
+        if (descriptor == null)
         {
             state = States.Error;
             exceptionMessage = "webRequest is null.";
@@ -160,40 +59,20 @@ internal class UnityWebRequestRequest : HTTPRequest
             yield break;
         }
 
-        yield return webRequest.SendWebRequest();
-
-        // 映射 UnityWebRequest.Result -> HTTPRequest.States
-        switch (webRequest.result)
+        using (var client = new RawHttpClient())
+        using (var exchange = client.Create(descriptor))
         {
-            case UnityWebRequest.Result.Success:
-                state = States.Finished;
-                break;
-            case UnityWebRequest.Result.ProtocolError:
-                // 服务器返回了错误状态码（4xx/5xx），但响应可读，按 Finished 处理，由框架判 IsSuccess。
-                state = States.Finished;
-                break;
-            case UnityWebRequest.Result.ConnectionError:
-                if (webRequest.error != null &&
-                    (webRequest.error.ToLower().Contains("timeout") || webRequest.error.ToLower().Contains("timed out")))
-                {
-                    state = States.TimedOut;
-                }
-                else
-                {
-                    state = States.Error;
-                }
-                exceptionMessage = "Request Finished with Error! " + (webRequest.error ?? "No Exception");
-                break;
-            case UnityWebRequest.Result.DataProcessingError:
-                state = States.Error;
-                exceptionMessage = "Request Finished with Error! " + (webRequest.error ?? "No Exception");
-                break;
-            default:
-                state = webRequest.isDone ? States.Finished : States.Error;
-                break;
+            yield return exchange.Send(); response = exchange.Response;
+            if (response.Cancelled) state = States.Aborted;
+            else if (response.Result == UnityEngine.Networking.UnityWebRequest.Result.Success || response.Result == UnityEngine.Networking.UnityWebRequest.Result.ProtocolError) state = States.Finished;
+            else
+            {
+                state = response.Error != null && (response.Error.IndexOf("timeout", StringComparison.OrdinalIgnoreCase) >= 0 || response.Error.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0) ? States.TimedOut : States.Error;
+                exceptionMessage = "Request Finished with Error! " + (response.Error ?? "No Exception");
+            }
+            // Keep the original high-level parsing/error policy out of raw clients.
+            var system = HttpNetworkSystem.Instance;
+            if (system) system.OnRequestFinished(this, new UnityWebRequestResponse(response), exceptionAction, callback);
         }
-
-        var response = new UnityWebRequestResponse(webRequest);
-        HttpNetworkSystem.Instance.OnRequestFinished(this, response, exceptionAction, callback);
     }
 }

@@ -1,75 +1,70 @@
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using UnityEngine;
+using GGFramework.GGNetwork.Transport;
 
-/// <summary>
-/// HTTP 请求主线程调度器。
-///
-/// 背景：UnityWebRequest 必须在主线程创建与发送，而框架的
-/// HttpNetworkSystem.DoSendRequest 会在子线程（TaskSystem）调用
-/// request.SendRequest()。本调度器负责把「真正发送协程」的动作，
-/// 从任意线程安全地投递到主线程执行。
-///
-/// 用法：
-///   - Awake 阶段（主线程）调用 EnsureInstance() 创建单例。
-///   - 任意线程调用 Enqueue(Action) 把要在主线程执行的逻辑入队，不碰 Unity API。
-///   - Update()（主线程）逐个出队执行；协程用 StartCoroutine 启动。
-/// </summary>
-public class HttpRequestDriver : MonoBehaviour
+/// <summary>Shared Unity-main-thread HTTP driver. Keeps legacy queue APIs while owning raw exchanges.</summary>
+#if GGNETWORK_STANDALONE_TRANSPORT
+internal
+#else
+public
+#endif
+class HttpRequestDriver : MonoBehaviour
 {
-    private static readonly object lockObj = new object();
-    private static HttpRequestDriver _instance;
-    private readonly ConcurrentQueue<Action> queue = new ConcurrentQueue<Action>();
-
+    static HttpRequestDriver _instance;
+    static int mainThread;
+    readonly ConcurrentQueue<Action> queue = new ConcurrentQueue<Action>();
+    readonly object rawGate = new object();
+    readonly HashSet<RawHttpExchange> raw = new HashSet<RawHttpExchange>();
+    bool disabled, destroyed;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void RecordMainThread() { mainThread = Thread.CurrentThread.ManagedThreadId; }
+    public bool OnMainThread => mainThread == Thread.CurrentThread.ManagedThreadId;
+    public int ActiveRawCount { get { lock (rawGate) return raw.Count; } }
+    public bool RawClosed { get { lock (rawGate) return disabled || destroyed; } }
     public static HttpRequestDriver Instance
     {
         get
         {
-            if (_instance == null)
+            if (mainThread == 0)
             {
-                // 必须在主线程创建；由 HttpNetworkSystem.Awake 保证首次在主线程触发。
-                var go = new GameObject("(singleton) HttpRequestDriver");
-                _instance = go.AddComponent<HttpRequestDriver>();
-                DontDestroyOnLoad(go);
+                if (SynchronizationContext.Current?.GetType().Name != "UnitySynchronizationContext") throw new InvalidOperationException("Initialize HTTP on Unity's main thread.");
+                mainThread = Thread.CurrentThread.ManagedThreadId;
+            }
+            if (mainThread != Thread.CurrentThread.ManagedThreadId) throw new InvalidOperationException("Create the HTTP driver on Unity's main thread.");
+            if (!_instance)
+            {
+                _instance = UnityEngine.Object.FindFirstObjectByType<HttpRequestDriver>();
+                if (!_instance) { var go = new GameObject("(singleton) HttpRequestDriver"); _instance = go.AddComponent<HttpRequestDriver>(); if (Application.isPlaying) DontDestroyOnLoad(go); }
             }
             return _instance;
         }
     }
-
-    /// <summary>确保单例已创建（主线程调用，避免竞态下子线程 new GameObject）。</summary>
-    public static void EnsureInstance()
+    public static void EnsureInstance() { var ignored = Instance; }
+    public static void Enqueue(Action action) { if (action != null && !ReferenceEquals(_instance, null)) _instance.queue.Enqueue(action); }
+    public Coroutine StartCoroutineSafe(IEnumerator routine) => StartCoroutine(routine);
+    internal bool TrackRaw(RawHttpExchange exchange)
+    { lock (rawGate) { if (disabled || destroyed) return false; raw.Add(exchange); return true; } }
+    internal void UntrackRaw(RawHttpExchange exchange) { lock (rawGate) raw.Remove(exchange); }
+    internal bool TryPostRaw(Action action)
+    { lock (rawGate) { if (disabled || destroyed) return false; queue.Enqueue(action); return true; } }
+    void Awake() { mainThread = Thread.CurrentThread.ManagedThreadId; }
+    void OnEnable() { lock (rawGate) disabled = false; }
+    void StopRaw(bool destroy)
     {
-        if (_instance == null) { lock (lockObj) { if (_instance == null) { _ = Instance; } } }
+        RawHttpExchange[] pending;
+        lock (rawGate) { disabled = true; destroyed |= destroy; pending = raw.ToArray(); raw.Clear(); }
+        foreach (var exchange in pending) exchange.CancelOnMain();
     }
-
-    /// <summary>把要在主线程执行的逻辑入队（线程安全，可任意线程调用）。</summary>
-    public static void Enqueue(Action action)
+    void OnDisable() { StopRaw(false); }
+    void OnDestroy() { StopRaw(true); if (ReferenceEquals(_instance, this)) _instance = null; }
+    void Update()
     {
-        if (action == null) return;
-        // 确保实例存在；若首次由子线程调用，只入队不创建（创建由 EnsureInstance 在主线程完成）。
-        if (_instance == null) return;
-        _instance.queue.Enqueue(action);
-    }
-
-    private void Update()
-    {
-        Action action;
-        while (queue.TryDequeue(out action))
-        {
-            try { action?.Invoke(); }
-            catch (Exception e) { Debug.LogError("[HTTP] dispatch exception: " + e.Message); }
-        }
-    }
-
-    /// <summary>在主线程启动一个协程（必须在主线程 Update 回调内调用）。</summary>
-    public Coroutine StartCoroutineSafe(IEnumerator routine)
-    {
-        return StartCoroutine(routine);
-    }
-
-    private void OnDestroy()
-    {
-        _instance = null;
+        while (queue.TryDequeue(out var action))
+            try { action?.Invoke(); } catch (Exception error) { Debug.LogError("[HTTP] dispatch exception: " + error.Message); }
     }
 }

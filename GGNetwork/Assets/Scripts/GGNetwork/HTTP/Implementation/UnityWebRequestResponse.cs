@@ -1,43 +1,15 @@
 using UnityEngine.Networking;
 using GGFramework.GGNetwork;
+using GGFramework.GGNetwork.Transport;
 
-/// <summary>
-/// 基于 UnityWebRequest 的响应封装。
-/// 对应 BestHTTPResponse，包装 UnityWebRequest 完成后的结果。
-/// </summary>
 internal class UnityWebRequestResponse : HTTPResponse
 {
-    private UnityEngine.Networking.UnityWebRequest request;
-
+    readonly RawHttpResponse response;
     public UnityWebRequestResponse() { }
-
-    public UnityWebRequestResponse(UnityEngine.Networking.UnityWebRequest request)
-    {
-        this.request = request;
-    }
-
-    public override bool IsSuccess()
-    {
-        if (request == null) return false;
-        // 网络层成功 = request 正常完成（HTTP 2xx）。
-        return request.result == UnityEngine.Networking.UnityWebRequest.Result.Success;
-    }
-
-    public override int GetStatusCode()
-    {
-        if (request == null) return 0;
-        return (int)request.responseCode;
-    }
-
-    public override string GetData()
-    {
-        if (request == null || request.downloadHandler == null) return null;
-        return request.downloadHandler.text;
-    }
-
-    public override string GetMessage()
-    {
-        if (request == null) return null;
-        return string.IsNullOrEmpty(request.error) ? request.result.ToString() : request.error;
-    }
+    public UnityWebRequestResponse(UnityWebRequest request) { if (request != null) response = RawHttpResponse.Capture(request); }
+    public UnityWebRequestResponse(RawHttpResponse response) { this.response = response; }
+    public override bool IsSuccess() => response?.Succeeded ?? false;
+    public override int GetStatusCode() => (int)(response?.StatusCode ?? 0);
+    public override string GetData() => response?.Text;
+    public override string GetMessage() => response == null ? null : string.IsNullOrEmpty(response.Error) ? response.Result.ToString() : response.Error;
 }

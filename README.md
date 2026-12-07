@@ -16,6 +16,18 @@
 
 完整依赖图、工程锁定版本和源码副本边界由[架构文档中心](https://github.com/gonglei007/GGFramework-Docs#模块关系)统一维护。
 
+## 原始 HTTP 传输预览
+
+宿主需要保留自身 HTTP 契约时，可使用同一规范源的 `GGFramework.GGNetwork.Transport`：`RawHttpClient` 负责请求归属，`RawHttpExchange` 负责单次发送、取消、响应快照与原生释放，`HttpRequestDriver` 统一在 Unity 主线程执行。旧 UnityWebRequest 后端也使用这条传输，原高层 JSON、头字段和错误策略仍由原接口处理。
+
+在 Unity Package Manager 中选择 **Install package from git URL**，填写：
+
+```text
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.2
+```
+
+包内包含 `RawHttpClient`、请求描述、响应快照和 Unity 主线程驱动。BestHTTP、Socket、HttpDNS 和旧协议包装仍由完整的 GGNetwork 工程提供。[传输接入说明](Packaging/README-transport.md) · [独立导出脚本](Packaging/export-transport.mjs)
+
 ## 快速开始
 
 在准备存放代码的目录运行：
