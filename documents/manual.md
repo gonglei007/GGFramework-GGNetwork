@@ -21,7 +21,7 @@
 
 ## 集成
 
-复制 `/GGNetwork/Assets/Scripts/GGNetwork/` 和 `/GGNetwork/Assets/Scripts/Dependency/` 目录到您的 Unity 项目中。
+按[快速接入](quickstart.md#1-导入)复制框架并配置 Core 和 SimpleJson。
 
 ## 初始化
 
@@ -30,7 +30,9 @@
 ```csharp
 using GGFramework.GGNetwork;
 
-// 初始化全局参数（可选）
+GameNetworkSystem.Instance.Init();
+
+// Init() 会设置默认参数，因此自定义值在初始化后写入。
 NetworkConst.InitEx(
     secretKey: "your-secret-key",   // HTTP 签名密钥
     deviceUID: "device-unique-id",  // 设备唯一标识
@@ -38,8 +40,6 @@ NetworkConst.InitEx(
     clientVersion: "1.0.0"         // 客户端版本
 );
 
-// 初始化游戏网络系统
-GameNetworkSystem.Instance.Init();
 ```
 
 ## 基础使用

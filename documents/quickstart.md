@@ -6,12 +6,13 @@
 
 - 复制 `GGNetwork/Assets/Scripts/GGNetwork/` 目录到你的工程
 - 复制 `GGNetwork/Assets/Scripts/Dependency/` 目录到你的工程（仅含 `GameDebugger` / `ZipUtil` 等；`Singleton` / `CoroutineUtil` / `TaskSystem` 已移至 GGFramework.Core）
+- 从本仓库的 `GGNetwork/Assets/LocalPackages` 安装或复制 SimpleJson，确保目标程序集能引用它。
 - 在 `Packages/manifest.json` 添加 **GGFramework.Core** 依赖（基础类单一源，经 UPM 引用）：`"com.gonglei.ggframework.core": "https://github.com/gonglei007/GGFramework-Core.git#v0.1.1"`
 - 不要复制 `.asmdef` 文件到你的工程，或者根据需要修改引用（若保留 asmdef，需让其引用 `GGFramework.Core.Runtime`）
 
 ### 工程依赖
 
-本系统**默认内置** Unity 原生 `UnityWebRequest` 作为 HTTP 底层、内置 WebSocket + Pomelo 协议作为长连接底层，无需第三方库即可运行；也可通过 `IHTTPFactory` / `BaseNetworkClient` 接口挂载使用者自有系统或第三方网络库。此外依赖 **GGFramework.Core**（`Singleton` / `CoroutineUtil` / `TaskSystem` 单一源，经 UPM 引用）。
+默认 HTTP 后端使用 Unity 原生 `UnityWebRequest`，长连接使用内置 WebSocket + Pomelo。底层也可通过 `IHTTPFactory` 或 `BaseNetworkClient` 替换。想先观察本机连接、收发和重连，可按 [Demo WebSocket 指南](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)运行回环示例。
 
 | 依赖 | 说明 | 必选 |
 |----------|------|------|
@@ -29,16 +30,15 @@ using GGFramework.GGNetwork;
 
 void Start()
 {
-    // 配置全局参数
+    GameNetworkSystem.Instance.Init();
+
+    // Init() 会设置默认参数，因此自定义值在初始化后写入。
     NetworkConst.InitEx(
         secretKey: "your-secret-key",
         deviceUID: SystemInfo.deviceUniqueIdentifier,
         channel: "google-play",
         clientVersion: Application.version
     );
-
-    // 初始化所有网络子系统
-    GameNetworkSystem.Instance.Init();
 
     // 绑定 UI 回调（可选）
     HttpNetworkSystem.Instance.UIAdaptor.onWaiting = (bool show) => {
