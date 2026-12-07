@@ -1,0 +1,13 @@
+{
+  "name": "GGFramework.GGNetwork.Runtime",
+  "rootNamespace": "GGFramework.GGNetwork",
+  "references": [],
+  "autoReferenced": true,
+  "versionDefines": [
+    {
+      "name": "com.gonglei.ggframework.ggnetwork.transport",
+      "expression": "",
+      "define": "GGNETWORK_STANDALONE_TRANSPORT"
+    }
+  ]
+}
