@@ -25,6 +25,13 @@
 
 在合适的地方（如游戏启动时）初始化网络系统：
 
+```mermaid
+flowchart LR
+    Init["GameNetworkSystem.Init()<br/>启动子系统并设置默认参数"]
+    Init --> Settings["NetworkConst.InitEx(...)<br/>写入项目参数"]
+    Settings --> Request["发送第一个请求"]
+```
+
 ```csharp
 using GGFramework.GGNetwork;
 
@@ -136,6 +143,8 @@ HttpNetworkSystem.Instance.UIAdaptor.onWaiting = (bool waiting) => {
 ```
 
 ## 5. WebSocket 长连接使用
+
+可先查看 [Demo 的收发与重连时序](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md#收发与重连时序)，了解本机示例中的握手、回显和重连接线。
 
 ```csharp
 // 连接服务器
