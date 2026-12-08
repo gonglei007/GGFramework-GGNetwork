@@ -157,7 +157,7 @@ public sealed class NetworkHello : MonoBehaviour
 
 ![GGNetwork 完整工程与独立包的依赖关系](documents/exports/GGNetwork_Architecture.png)
 
-[draw.io 源图](documents/TDD/GGNetwork_Architecture.drawio)
+虚线表示完整工程的 HTTP 请求可以在发送前查询 HttpDNS 缓存。默认关闭，启用后仅在命中缓存时替换域名。解析服务地址由宿主配置。[HttpDNS 配置](documents/quickstart.md#7-httpdns-配置) · [draw.io 源图](documents/TDD/GGNetwork_Architecture.drawio)
 
 ### 关键流程时序图
 
