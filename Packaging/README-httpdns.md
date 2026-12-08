@@ -4,7 +4,7 @@ Use Unity 6000.3 Package Manager to install both Git URLs:
 
 ```text
 https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.5
-https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/HttpDNS#httpdns-v0.1.0-preview.1
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/HttpDNS#httpdns-v0.1.0-preview.2
 ```
 
 Add the Transport Git URL as a direct dependency. The HttpDNS package declares its compatible
