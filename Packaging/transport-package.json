@@ -1,6 +1,6 @@
 {
   "name": "com.gonglei.ggframework.ggnetwork.transport",
-  "version": "0.1.0-preview.4",
+  "version": "0.1.0-preview.5",
   "displayName": "GGFramework GGNetwork Transport",
   "description": "Shared Unity HTTP transport with raw response snapshots, streaming file downloads and scoped cancellation.",
   "unity": "6000.3",

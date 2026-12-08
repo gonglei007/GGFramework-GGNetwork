@@ -23,7 +23,7 @@
 在 Unity Package Manager 中选择 **Install package from git URL**，填写：
 
 ```text
-https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.4
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.5
 ```
 
 包内包含 `RawHttpClient`、按实例管理的 `FileDownloadClient` 和共用的 Unity 主线程驱动。文件下载直接落盘，支持取消清理和成功后原子提交。BestHTTP、HttpDNS 和旧协议包装仍由完整的 GGNetwork 工程提供。[传输接入说明](Packaging/README-transport.md) · [独立导出脚本](Packaging/export-transport.mjs)

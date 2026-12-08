@@ -3,7 +3,7 @@
 Install the preview in Unity 6000.3 through Package Manager with this Git URL.
 
 ```text
-https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.4
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.5
 ```
 
 Create one client per owner on the Unity main thread and dispose it when that
