@@ -1,0 +1,8 @@
+{
+  "name": "com.gonglei.ggframework.ggnetwork.websocket",
+  "version": "0.1.0-preview.1",
+  "displayName": "GGNetwork WebSocket for Pomelo",
+  "description": "A WebSocket client for the Pomelo protocol with handshake, heartbeat, RPC and server push.",
+  "unity": "6000.3",
+  "dependencies": {}
+}

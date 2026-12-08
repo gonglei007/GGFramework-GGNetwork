@@ -7,6 +7,12 @@
       "dependencies": {},
       "hash": "a5395876d2e7899ebcd15cf0bbc93d5ba6f278b0"
     },
+    "com.gonglei.ggframework.ggnetwork.websocket": {
+      "version": "file:com.gonglei.ggframework.ggnetwork.websocket",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
     "com.unity.2d.animation": {
       "version": "13.0.4",
       "depth": 1,

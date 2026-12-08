@@ -1,0 +1,29 @@
+# GGNetwork WebSocket for Pomelo
+
+在 Unity 6000.3 的 Package Manager 中选择 **Install package from git URL**，输入以下地址。
+
+```text
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket#websocket-v0.1.0-preview.1
+```
+
+自定义程序集需要引用 `GGFramework.GGNetwork.WebSocket`。包内提供 `SimpleJson.JsonObject`。从源码快照迁移时，移除原 WebSocket 源码及项目内同名的 SimpleJson 副本。
+
+```csharp
+using GGFramework.GGNetwork.Socket;
+using SimpleJson;
+
+var client = new WebSocketPomeloClient();
+client.On("demo.event", data => { /* 把推送排入主线程队列 */ });
+client.OnNetWorkStateChanged += state =>
+{
+    if (state == WsNetWorkState.CONNECTED)
+        client.Request("demo.echo", new JsonObject { ["text"] = "hello" },
+            data => { /* 把响应排入主线程队列 */ });
+};
+client.Connect("ws://127.0.0.1:8080", null,
+    user => { /* 读取服务端握手附带的用户数据 */ });
+```
+
+客户端先交付握手数据，再发布 `CONNECTED`。从这个状态开始可使用 `Request` 和 `Notify`。回调可在后台线程执行，更新 Unity 对象前应切回主线程。宿主负责重连策略，并可用代次检查丢弃已排入主线程队列的旧结果。使用结束时调用 `client.Dispose()` 释放连接和心跳。
+
+完整的服务端回环示例见 [GGFramework-Demo](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)。包和完整 GGNetwork 工程共用同一份实现。

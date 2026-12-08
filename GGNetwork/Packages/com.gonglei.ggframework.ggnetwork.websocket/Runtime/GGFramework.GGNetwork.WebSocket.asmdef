@@ -1,0 +1,5 @@
+{
+  "name": "GGFramework.GGNetwork.WebSocket",
+  "rootNamespace": "GGFramework.GGNetwork.Socket",
+  "autoReferenced": true
+}

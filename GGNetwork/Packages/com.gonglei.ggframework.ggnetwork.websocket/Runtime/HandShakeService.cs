@@ -35,8 +35,8 @@ namespace GGFramework.GGNetwork.Socket
         public void Request(JsonObject user, Action<JsonObject> callback)
         {
             byte[] body = Encoding.UTF8.GetBytes(BuildMsg(user).ToString());
-            session.Send(PackageType.PKG_HANDSHAKE, body);
             this.callback = callback;
+            session.Send(PackageType.PKG_HANDSHAKE, body);
         }
 
         /// <summary>处理服务端握手响应数据。</summary>

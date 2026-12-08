@@ -20,7 +20,7 @@ namespace GGFramework.GGNetwork.Socket
     ///   HandShakeService / HeartBeatService（握手 / 心跳）。
     ///
     /// 本类在线程安全设计：传输层事件在 .NET 线程池上触发，本类直接透传；
-    /// 上层（WebSocketNetworkClient）负责把回调调度回 Unity 主线程。
+    /// 调用方负责把回调调度回 Unity 主线程。
     /// </summary>
     public class WebSocketPomeloClient : IDisposable, IProtocolSession
     {
@@ -54,35 +54,31 @@ namespace GGFramework.GGNetwork.Socket
         /// </summary>
         public void Connect(string url, JsonObject user, Action<JsonObject> handshakeCallback)
         {
-            Disconnect(WsNetWorkState.CLOSED, true);
+            lock (stateLock)
+            {
+                Disconnect(WsNetWorkState.CLOSED, true);
 
-            ChangeState(WsNetWorkState.CONNECTING);
+                ChangeState(WsNetWorkState.CONNECTING);
 
-            ws = new WebSocketClient();
-            ws.OnConnected += OnWsConnected;
-            ws.OnError += OnWsError;
-            ws.OnClosed += OnWsClosed;
-            ws.OnDataReceived += OnWsData;
-
-            stream = new PackageStream(OnPackage);
-            handshake = new HandShakeService(this);
-
-            ws.Connect(url);
-            pendingHandshakeCallback = handshakeCallback;
+                var transport = new WebSocketClient();
+                var handshakeService = new HandShakeService(this);
+                ws = transport;
+                stream = new PackageStream(OnPackage);
+                handshake = handshakeService;
+                transport.OnConnected += () => WithTransport(transport,
+                    () => handshakeService.Request(user, handshakeCallback));
+                transport.OnError += error => WithTransport(transport, () => OnWsError(error));
+                transport.OnClosed += () => WithTransport(transport, OnWsClosed);
+                transport.OnDataReceived += data => WithTransport(transport, () => OnWsData(data));
+                transport.Connect(url);
+            }
         }
 
-        private Action<JsonObject> pendingHandshakeCallback;
-
-        private void OnWsConnected()
+        private void WithTransport(WebSocketClient transport, Action callback)
         {
-            // 发起握手
-            try
+            lock (stateLock)
             {
-                if (handshake != null) handshake.Request(null, pendingHandshakeCallback);
-            }
-            catch (Exception e)
-            {
-                Debug.LogError("[WS] handshake request fail: " + e.Message);
+                if (ReferenceEquals(ws, transport)) callback();
             }
         }
 
@@ -111,14 +107,16 @@ namespace GGFramework.GGNetwork.Socket
             {
                 case PackageType.PKG_HANDSHAKE:
                     // 处理服务端握手响应
-                    if (handshake != null)
+                    var currentHandshake = handshake;
+                    if (currentHandshake != null)
                     {
                         string error = null;
                         var data = SimpleJson.SimpleJson.DeserializeObject(
                             System.Text.Encoding.UTF8.GetString(pkg.body)) as JsonObject;
-                        if (data != null && handshake.ProcessHandshakeData(data, out error))
+                        if (data != null && currentHandshake.ProcessHandshakeData(data, out error))
                         {
-                            messageProtocol = handshake.MessageProtocol;
+                            if (!ReferenceEquals(handshake, currentHandshake)) return;
+                            messageProtocol = currentHandshake.MessageProtocol;
                             ChangeState(WsNetWorkState.CONNECTED);
                         }
                         else
@@ -211,12 +209,15 @@ namespace GGFramework.GGNetwork.Socket
 
         public void Disconnect(WsNetWorkState finalState, bool reset)
         {
-            if (!reset && ws == null && stream == null) return;
+            lock (stateLock)
+            {
+                if (!reset && ws == null && stream == null) return;
 
-            if (handshake != null) handshake.StopHeartBeat();
-            DisposeInner();
+                if (handshake != null) handshake.StopHeartBeat();
+                DisposeInner();
 
-            ChangeState(finalState);
+                ChangeState(finalState);
+            }
         }
 
         // ---- IProtocolSession ----
@@ -262,15 +263,20 @@ namespace GGFramework.GGNetwork.Socket
         private void DisposeInner()
         {
             if (stream != null) { stream.Dispose(); stream = null; }
-            if (ws != null) { ws.OnConnected -= OnWsConnected; ws.OnError -= OnWsError; ws.OnClosed -= OnWsClosed; ws.OnDataReceived -= OnWsData; ws.Dispose(); ws = null; }
+            var transport = ws;
+            ws = null;
+            transport?.Dispose();
             if (handshake != null) { handshake.StopHeartBeat(); handshake = null; }
             messageProtocol = null;
         }
 
         public void Dispose()
         {
-            DisposeInner();
-            if (eventManager != null) { eventManager.Dispose(); eventManager = null; }
+            lock (stateLock)
+            {
+                DisposeInner();
+                if (eventManager != null) { eventManager.Dispose(); eventManager = null; }
+            }
         }
     }
 }

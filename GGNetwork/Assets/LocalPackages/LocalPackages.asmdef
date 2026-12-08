@@ -1,7 +1,7 @@
 {
     "name": "LocalPackages",
     "rootNamespace": "",
-    "references": [],
+    "references": ["GUID:d6fb34bb51954417b620e3c97c9810f5"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

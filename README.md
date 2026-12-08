@@ -26,7 +26,11 @@
 https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.3
 ```
 
-包内包含 `RawHttpClient`、请求描述、响应快照和 Unity 主线程驱动。BestHTTP、Socket、HttpDNS 和旧协议包装仍由完整的 GGNetwork 工程提供。[传输接入说明](Packaging/README-transport.md) · [独立导出脚本](Packaging/export-transport.mjs)
+包内包含 `RawHttpClient`、请求描述、响应快照和 Unity 主线程驱动。BestHTTP、HttpDNS 和旧协议包装仍由完整的 GGNetwork 工程提供。[传输接入说明](Packaging/README-transport.md) · [独立导出脚本](Packaging/export-transport.mjs)
+
+## WebSocket / Pomelo 独立包
+
+`com.gonglei.ggframework.ggnetwork.websocket` 预览版提供 WebSocket 握手、心跳、Pomelo 请求与响应及服务端推送。完整工程也引用这份包源码。宿主负责重连间隔、上限和界面状态。 [安装与 API 示例](GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket/README.md) · [Demo 回环体验](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)
 
 ## 快速开始
 
@@ -115,7 +119,7 @@ public sealed class NetworkHello : MonoBehaviour
 **第三方支持**
 
 - 支持 **HTTP/HTTPS 连接**（已实现）：默认使用 **Unity 原生 `UnityWebRequest`** 作为 HTTP 底层（内部实现，具备超时/Header 注入/状态映射/异常上报，`HttpNetworkSystem.UseUnityWebRequest` 可回退）；也可挂载自定义或其它第三方 HTTP 模块
-- 支持 **Socket / 长连接**（已实现）：**内置**基于 WebSocket + Pomelo 协议的客户端（`GGFramework.GGNetwork.Socket.WebSocket`，传输层用 `ClientWebSocket`，应用层内化握手/心跳/请求-响应/推送路由）；可通过 `BaseNetworkClient` 挂载其它第三方长连接模块，并保留 TCP 版 `PomeloClient` 作为可切换回退（`NetworkSystem.UseWebSocket=false`）
+- 支持 **Socket / 长连接**（已实现）：**内置**基于 WebSocket + Pomelo 协议的客户端（`GGFramework.GGNetwork.Socket`，传输层用 `ClientWebSocket`，应用层内化握手/心跳/请求-响应/推送路由）；可通过 `BaseNetworkClient` 挂载其它第三方长连接模块，并保留 TCP 版 `PomeloClient` 作为可切换回退（`NetworkSystem.UseWebSocket=false`）
 - 支持 **HttpDNS Provider 插拔**：预置橙域实现，工厂预留腾讯、阿里
 
 > **可插拔设计**：框架通过 `IHTTPFactory`（HTTP 底层）、`BaseNetworkClient`（长连接底层）、`UIAdaptor`/`LogAdaptor`（UI 与上报解耦）、`HTTPDNSFactory`（域名解析）等抽象接口，将各类底层实现与业务解耦，可自由替换或挂载第三方实现。
@@ -281,7 +285,7 @@ sequenceDiagram
 | ---- | ---- | ---- |
 | **Unity Web Request** | 内置（默认） | HTTP 底层**默认内置** Unity 原生实现（传输层用 `UnityEngine.Networking.UnityWebRequest`，见 `Scripts/GGNetwork/HTTP`），不依赖第三方 HTTP 库 |
 | **Best HTTP (Pro)** | 可选（第三方适配） | 原 HTTP 底层，已迁移；如需回退可选购导入后经 `HttpNetworkSystem.UseUnityWebRequest=false` 启用，见下方"获取 Best HTTP (Pro)" |
-| **PomeloClient / UnityWebSocket** | 内置（回退） | 长连接**默认已内置内部 WebSocket 实现**（`Scripts/GGNetwork/Socket/WebSocket`）；外部 TCP 版 `PomeloClient` 仅作可选回退底层（`Assets/LocalPackages`，`NetworkSystem.UseWebSocket=false` 时启用） |
+| **PomeloClient / UnityWebSocket** | 内置（回退） | 长连接**默认已内置内部 WebSocket 实现**（`GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket/Runtime`）；外部 TCP 版 `PomeloClient` 仅作可选回退底层（`Assets/LocalPackages`，`NetworkSystem.UseWebSocket=false` 时启用） |
 | **GGFramework.Core** | UPM（必需） | `Singleton` / `CoroutineUtil` / `TaskSystem`（`GTask`）的单一源，经 UPM git URL 引用 `#v0.1.1`；工程内本地副本已删除 |
 | **Dependency/Utils** | 内置 | `GameDebugger` / `ZipUtil` 等通用工具（`Singleton` / `CoroutineUtil` / `TaskSystem` 已移至 GGFramework.Core） |
 
@@ -297,7 +301,7 @@ Best HTTP (Pro) 是付费商业插件，出于许可协议考虑**不随仓库�
 
 ## TODO-List
 
-* ~~把 PomeloClient 充分剥离出来，作为可选插件~~（已实现：内置 WebSocket + Pomelo 内部实现 `GGFramework.GGNetwork.Socket.WebSocket`，已作为默认长连接底层；`NetworkSystem.UseWebSocket` 可回退 TCP）
+* ~~把 PomeloClient 充分剥离出来，作为可选插件~~（已实现：内置 WebSocket + Pomelo 内部实现 `GGFramework.GGNetwork.Socket`，已作为默认长连接底层；`NetworkSystem.UseWebSocket` 可回退 TCP）
 * 更完整的 Demo 演示（含 WebSocket 长连接联机示例）
 * ~~补充架构分层示意图 (mermaid / SVG)~~（已补充：README 「关键流程时序图」新增 HTTP / WebSocket / 下载三张 mermaid 时序图）
 
