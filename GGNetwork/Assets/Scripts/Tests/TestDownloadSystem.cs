@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using GGFramework.GGNetwork;
+using GGFramework.GGNetwork.Transport;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -41,6 +42,7 @@ public class TestDownloadSystem
                 yield return RetriesWithoutTouchingDestination(downloads, server, directory);
                 yield return PreservesExistingFileWhenCommitFails(downloads, server, directory);
                 yield return CancelsPendingAndDisablesCleanly(downloads, server, directory);
+                yield return DriverStopsFileTransfersAndRestarts(server, directory);
             }
             finally
             {
@@ -189,13 +191,45 @@ public class TestDownloadSystem
         active.Release();
     }
 
+    private static IEnumerator DriverStopsFileTransfersAndRestarts(DownloadServer server, string directory)
+    {
+        var response = server.Add("driver-stop", "partial-file", hold: true);
+        server.Add("driver-reopen", "complete");
+        string path = Path.Combine(directory, "driver.bin");
+        int completions = 0;
+        using var owner = new FileDownloadClient();
+        var task = owner.Download(server.Url("driver-stop"), path, complete: _ => completions++);
+        yield return Until(() => response.Started && Parts(directory).Length == 1);
+
+        var driver = HttpRequestDriver.Instance;
+        driver.enabled = false;
+        try
+        {
+            Assert.That(task.IsCancellationRequested && task.IsDone, Is.True);
+            Assert.That(completions, Is.Zero);
+            Assert.That(Parts(directory), Is.Empty);
+            Assert.That(File.Exists(path), Is.False);
+        }
+        finally
+        {
+            driver.enabled = true;
+            response.Release();
+        }
+
+        using var reopened = new FileDownloadClient();
+        var fresh = reopened.Download(server.Url("driver-reopen"), path, complete: _ => completions++);
+        yield return Until(() => fresh.IsDone);
+        Assert.That(completions, Is.EqualTo(1));
+        Assert.That(File.ReadAllText(path), Is.EqualTo("complete"));
+    }
+
     private static string[] Parts(string directory) => Directory.GetFiles(directory, ".ggdownload-*.part");
 
-    private static IEnumerator Until(Func<bool> predicate)
+    private static IEnumerator Until(Func<bool> predicate, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
         double deadline = Time.realtimeSinceStartupAsDouble + 12;
         while (!predicate() && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
-        Assert.That(predicate(), Is.True, "Timed out waiting for the download fixture.");
+        Assert.That(predicate(), Is.True, $"Timed out waiting for the download fixture at line {line}.");
     }
 
     private sealed class DownloadServer : IDisposable

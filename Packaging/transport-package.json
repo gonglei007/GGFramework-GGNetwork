@@ -1,8 +1,8 @@
 {
   "name": "com.gonglei.ggframework.ggnetwork.transport",
-  "version": "0.1.0-preview.3",
-  "displayName": "GGFramework GGNetwork Raw HTTP",
-  "description": "Shared GGNetwork Unity HTTP lifecycle for raw protocols, immutable response snapshots and scoped cancellation.",
+  "version": "0.1.0-preview.4",
+  "displayName": "GGFramework GGNetwork Transport",
+  "description": "Shared Unity HTTP transport with raw response snapshots, streaming file downloads and scoped cancellation.",
   "unity": "6000.3",
   "dependencies": {
     "com.unity.modules.unitywebrequest": "1.0.0"

@@ -1,9 +1,9 @@
-# GGNetwork raw HTTP transport
+# GGNetwork HTTP transport
 
 Install the preview in Unity 6000.3 through Package Manager with this Git URL.
 
 ```text
-https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.3
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.4
 ```
 
 Create one client per owner on the Unity main thread and dispose it when that
@@ -44,7 +44,30 @@ cookies for the URI immediately before sending explicit headers; it is not a
 separate browser-cookie implementation. Pass `redirectLimit: 0` for requests
 that must stay on their original route. Omit it to keep Unity's default.
 
-Exported packages contain the shared driver and raw API. Legacy policy, BestHTTP,
+## Streaming file downloads
+
+Create a `FileDownloadClient` on Unity's main thread for each owner. It uses the same
+driver as `RawHttpClient`. Submit a download with an HTTP(S) URL and a destination path.
+
+```csharp
+var downloads = new FileDownloadClient(maxRetries: 2, retryDelaySeconds: 1);
+var transfer = downloads.Download(url, destination,
+    progress: value => ShowProgress(value),
+    complete: committedUrl => HandleDownloadResult(committedUrl));
+```
+
+The download streams into a sibling temporary file, reserves the normalized
+destination while queued, active or waiting to retry, and replaces the destination
+only after success. The completion callback receives the URL after commit or null
+on failure. Progress and completion callbacks run on Unity's main thread. A successful
+`Cancel()` suppresses completion. `IsDone` becomes true after cleanup releases the
+destination, and `IsWaitingToRetry` reports the retry-delay state. Dispose the owner
+when leaving its screen or scene. It cancels only its own downloads, and disposal
+on the main thread finishes cleanup before it returns.
+
+The legacy `DownloadSystem` component forwards to the same implementation.
+
+Exported packages contain the shared driver, raw API and streaming file downloads. Legacy policy, BestHTTP,
 sockets, HttpDNS and third-party libraries stay in the GGNetwork project.
 Maintainers can run `node Packaging/export-transport.mjs <new-output-directory>`
 to generate the package and source receipt. The published tag points to a
