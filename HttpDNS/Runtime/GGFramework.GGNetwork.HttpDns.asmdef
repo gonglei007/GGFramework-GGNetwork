@@ -1,0 +1,8 @@
+{
+  "name": "GGFramework.GGNetwork.HttpDns",
+  "rootNamespace": "GGFramework.GGNetwork.HttpDns",
+  "references": [
+    "GGFramework.GGNetwork.Runtime"
+  ],
+  "autoReferenced": true
+}
