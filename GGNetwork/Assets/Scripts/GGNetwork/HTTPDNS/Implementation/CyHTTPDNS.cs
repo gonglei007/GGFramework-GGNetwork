@@ -1,181 +1,104 @@
-﻿using System;
-using SimpleJson;
-using UnityEngine;
+using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using GGFramework.GGNetwork.HttpDns;
+using UnityEngine;
+using Cache = GGFramework.GGNetwork.HTTPDNS.HTTPDNSSystem.Cache;
+using Status = GGFramework.GGNetwork.HTTPDNS.HTTPDNSSystem.EStatus;
 
 namespace GGFramework.GGNetwork.HTTPDNS
 {
-    internal class CyHTTPDNS: HTTPDNS
+    internal sealed class CyHTTPDNS : HTTPDNS, IDisposable
     {
-        // 默认不预设任何环境地址，需通过 HTTPDNSSystem.SetAPIHost() 注入实际服务地址。
-        public const string HTTP_DNS_HOST = null;
-        private const int HTTP_TIMEOUT = 10;
+        private RawHttpDnsProvider provider;
+        private HttpDnsResolver resolver;
 
-        private string apiHost = HTTP_DNS_HOST;
-        private string HTTP_DNS_API_QUERY = null;
-        private string HTTP_DNS_API_MULTI_QUERY = null;
-
-        private System.Random random = new System.Random();
-
-        private string PickOneIP(JsonArray ipList)
-        {
-            string ip = null;
-            if (ipList != null && ipList.Count > 0)
-            {
-                int randIndex = random.Next(ipList.Count);
-                ip = ipList[randIndex].ToString();
-            }
-            return ip;
-        }
         public void Init(string apiHost)
         {
-            if (!string.IsNullOrEmpty(apiHost))
+            Dispose();
+            if (string.IsNullOrWhiteSpace(apiHost)) return;
+
+            // Existing integrations pass host[:port] and use HTTP.
+            string address = apiHost.Contains("://") ? apiHost : "http://" + apiHost;
+            if (!Uri.TryCreate(address, UriKind.Absolute, out var root))
             {
-                this.apiHost = apiHost;
-                HTTP_DNS_API_QUERY = "http://" + apiHost + "/v1/dns/query";
-                HTTP_DNS_API_MULTI_QUERY = "http://" + apiHost + "/v1/dns/query_multi";
+                Debug.LogWarning("[HttpDNS] Invalid resolver service address.");
+                return;
             }
-            else
+
+            try
             {
-                Debug.LogError("CyHTTPDNS 未配置 API Host，无法进行域名解析。请调用 HTTPDNSSystem.SetAPIHost() 注入。");
+                provider = new RawHttpDnsProvider(new Uri(root, "/v1/dns/query"), 10, allowLegacyHttp: true);
+                resolver = new HttpDnsResolver(provider);
+            }
+            catch (ArgumentException)
+            {
+                Debug.LogWarning("[HttpDNS] Invalid resolver service address.");
             }
         }
 
-    /// <summary>
-    /// 从远端HttpDNS请求解析，返回IP。
-    /// 先从本地缓存获取，如果缓存有，就用缓存的。
-    /// 如果缓存没有，就从远端api获取。
-    /// 如果获取失败，就不解析了。
-    /// </summary>
-    /// <param name="domain"></param>
-    /// <param name="callback"></param>
-    public void QueryHost(string domain, Action<HTTPDNSSystem.Cache, HTTPDNSSystem.EStatus, string> callback)
+        public void Dispose()
         {
-            HTTPDNSSystem.Cache cache = null;
-            string message = "OK";
-            //if (string.IsNullOrEmpty(HTTP_DNS_API_QUERY))
-            //{
-            //    message = "Not set http-dns host yet!";
-            //    Debug.LogWarning(message);
-            //    callback(ip, HTTPDNSSystem.EStatus.RET_NO_HOST, message);
-            //    return;
-            //}
-            //JsonObject param = new JsonObject();
-            //param["domain"] = domain;
-            HttpNetworkSystem.Instance.GetWebRequest(HTTP_DNS_API_QUERY, "?domain=" + domain, HttpNetworkSystem.ExceptionAction.Ignore, (JsonObject response) => {
-                if (response == null)
-                {
-                    message = "Request http dns failed! (null response)";
-                    Debug.LogError(message);
-                    callback(cache, HTTPDNSSystem.EStatus.RET_ERROR_RESULT, message);
-                }
-                else
-                {
-                    Debug.LogFormat("Response result:{0}", response.ToString());
-                    //if (!response.ContainsKey("code"))
-                    //{
-                    //    message = string.Format("Host responses wrong message format:{0}", response.ToString());
-                    //    Debug.LogError(message);
-                    //    callback(null, HTTPDNSSystem.EStatus.RET_ERROR_RESULT, message);
-                    //    return;
-                    //}
-                    //string code = response["code"].ToString();
-                    //if (!code.Equals("200"))
-                    //{
-                    //    message = string.Format("HTTP DNS failed!CODE:{0}", code);
-                    //    Debug.LogError(message);
-                    //    callback(null, HTTPDNSSystem.EStatus.RET_ERROR_RESULT, message);
-                    //    return;
-                    //}
-                    if (!response.ContainsKey("ipv4"))
-                    {
-                        message = string.Format("HTTP DNS server response error(not found ipv4)!");
-                        Debug.LogError(message);
-                        callback(null, HTTPDNSSystem.EStatus.RET_ERROR_RESULT, message);
-                        return;
-                    }
-                    JsonArray ipList = response["ipv4"] as JsonArray;
-                    string ip = PickOneIP(ipList);
-                    if (ip != null) {
-                        cache = new HTTPDNSSystem.Cache();
-                        cache.domain = domain;
-                        cache.ip = ip;
-                        cache.TTL = Convert.ToInt32(response["ttl"].ToString());
-                        cache.ResetUpdateTime();
-                    }
-                    callback(cache, HTTPDNSSystem.EStatus.RET_SUCCESS, message);
-                }
-            });
+            resolver?.Dispose();
+            provider?.Dispose();
+            resolver = null;
+            provider = null;
         }
-        /// <summary>
-        /// 从远端HttpDNS请求解析，返回IP。
-        /// 先从本地缓存获取，如果缓存有，就用缓存的。
-        /// 如果缓存没有，就从远端api获取。
-        /// 如果获取失败，就不解析了。
-        /// </summary>
-        /// <param name="domains"></param>
-        /// <param name="callback"></param>
-        public void QueryHosts(string[] domains, Action<List<HTTPDNSSystem.Cache>, HTTPDNSSystem.EStatus, string> callback)
+
+        internal string GetCachedAddress(string domain) => Cached(domain)?.Answer.Address.ToString();
+        internal string GetCachedHttpRoute(Uri original) =>
+            Cached(original.IdnHost)?.GetHttpRoute(original).AbsoluteUri ?? original.AbsoluteUri;
+
+        private HttpDnsResolution Cached(string domain)
         {
-            List<HTTPDNSSystem.Cache> dnsList = new List<HTTPDNSSystem.Cache>();
-            string message = "ERROR";
-            //if (string.IsNullOrEmpty(this.apiHost))
-            //{
-            //    message = "Not set http-dns host yet!";
-            //    Debug.LogWarning(message);
-            //    callback(ips, EStatus.RET_NO_HOST, message);
-            //    return;
-            //}
-            //JsonObject param = new JsonObject();
-            //param["domain"] = domain;
-            // Temp set timeout to short time.
-            string domainParam = String.Join(",", domains);
-            HttpNetworkSystem.Instance.GetWebRequest(HTTP_DNS_API_MULTI_QUERY, "?domain=" + domainParam, HttpNetworkSystem.ExceptionAction.Ignore, (JsonObject response) => {
-                if (response == null)
-                {
-                    message = "Request http dns failed! (null response)";
-                    Debug.LogError(message);
-                    callback(dnsList, HTTPDNSSystem.EStatus.RET_ERROR_RESULT, message);
-                }
-                else
-                {
-                    //if (!response.ContainsKey("code"))
-                    //{
-                    //    message = string.Format("Host responses wrong message format:{0}", response.ToString());
-                    //    Debug.LogError(message);
-                    //    callback(dnsList, HTTPDNSSystem.EStatus.RET_ERROR_RESULT, message);
-                    //    return;
-                    //}
-                    //string code = response["code"].ToString();
-                    //if (!code.Equals("200"))
-                    //{
-                    //    message = string.Format("HTTP DNS failed!CODE:{0}", code);
-                    //    Debug.LogError(message);
-                    //    callback(dnsList, HTTPDNSSystem.EStatus.RET_ERROR_RESULT, message);
-                    //    return;
-                    //}
-                    if (!response.ContainsKey("dns_list"))
-                    {
-                        message = string.Format("HTTP DNS server response error(not found dns_list)!");
-                        Debug.LogError(message);
-                        callback(dnsList, HTTPDNSSystem.EStatus.RET_ERROR_RESULT, message);
-                        return;
-                    }
-                    JsonArray dnsArray = response["dns_list"] as JsonArray;
-                    foreach(JsonObject dnsItem in dnsArray) {
-                        JsonArray ipList = dnsItem["ips"] as JsonArray;
-                        string ip = PickOneIP(ipList);
-                        HTTPDNSSystem.Cache cache = new HTTPDNSSystem.Cache();
-                        cache.domain = dnsItem["domain"].ToString();
-                        cache.ip = ip;
-                        cache.TTL = Convert.ToInt32(dnsItem["ttl"].ToString());
-                        cache.ResetUpdateTime();
-                        dnsList.Add(cache);
-                    }
-                    Debug.LogFormat("Response result:{0}", response.ToString());
-                    callback(dnsList, HTTPDNSSystem.EStatus.RET_SUCCESS, message);
-                }
-            });
+            try { return resolver != null && resolver.TryGetCached(domain, out var answer) ? answer : null; }
+            catch (ArgumentException) { return null; }
+        }
+
+        public async void QueryHost(string domain, Action<Cache, Status, string> callback)
+        {
+            var result = await Resolve(domain);
+            var cache = ToCache(result);
+            callback?.Invoke(cache, cache != null ? Status.RET_SUCCESS : Status.RET_ERROR_RESULT,
+                cache != null ? "OK" : "No usable DNS record");
+        }
+
+        public async void QueryHosts(string[] domains, Action<List<Cache>, Status, string> callback)
+        {
+            var results = await Task.WhenAll((domains ?? Array.Empty<string>()).Select(Resolve));
+            var caches = results.Select(ToCache).Where(cache => cache != null).ToList();
+            callback?.Invoke(caches, caches.Count > 0 ? Status.RET_SUCCESS : Status.RET_ERROR_RESULT,
+                caches.Count > 0 ? "OK" : "No usable DNS records");
+        }
+
+        internal async void Translate(Uri url, Action<string, Status, string> callback)
+        {
+            var result = await Resolve(url.IdnHost);
+            callback?.Invoke(result?.GetHttpRoute(url).AbsoluteUri ?? url.AbsoluteUri,
+                result?.Answer != null ? Status.RET_SUCCESS : Status.RET_ERROR_RESULT,
+                result?.Answer != null ? "OK" : "No usable DNS record");
+        }
+
+        private async Task<HttpDnsResolution> Resolve(string domain)
+        {
+            var current = resolver;
+            if (current == null) return null;
+            try
+            {
+                var result = await current.ResolveAsync(domain);
+                return ReferenceEquals(current, resolver) ? result : null;
+            }
+            catch (ArgumentException) { return null; }
+            catch (OperationCanceledException) { return null; }
+        }
+
+        private static Cache ToCache(HttpDnsResolution result)
+        {
+            if (result?.Answer == null) return null;
+            var cache = new Cache { domain = result.Domain, ip = result.Answer.Address.ToString(), TTL = result.Answer.TtlSeconds };
+            cache.ResetUpdateTime();
+            return cache;
         }
     }
 }

@@ -68,7 +68,7 @@ on the main thread finishes cleanup before it returns.
 The legacy `DownloadSystem` component forwards to the same implementation.
 
 Exported packages contain the shared driver, raw API and streaming file downloads. Legacy policy, BestHTTP,
-sockets, HttpDNS and third-party libraries stay in the GGNetwork project.
+sockets and third-party libraries stay in the full project or their own package. HttpDNS has a separate package that depends on Transport.
 Maintainers can run `node Packaging/export-transport.mjs <new-output-directory>`
 to generate the package and source receipt. The published tag points to a
 commit that adds the generated package under `Transport/`; its parent is the

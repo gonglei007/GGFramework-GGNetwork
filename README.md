@@ -26,7 +26,11 @@
 https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.5
 ```
 
-包内包含 `RawHttpClient`、按实例管理的 `FileDownloadClient` 和共用的 Unity 主线程驱动。文件下载直接落盘，支持取消清理和成功后原子提交。BestHTTP、HttpDNS 和旧协议包装仍由完整的 GGNetwork 工程提供。[传输接入说明](Packaging/README-transport.md) · [独立导出脚本](Packaging/export-transport.mjs)
+包内包含 `RawHttpClient`、按实例管理的 `FileDownloadClient` 和共用的 Unity 主线程驱动。文件下载直接落盘，支持取消清理和成功后原子提交。BestHTTP 与旧协议包装由完整工程提供。HttpDNS 可单独安装并复用 Transport。[传输接入说明](Packaging/README-transport.md) · [独立导出脚本](Packaging/export-transport.mjs)
+
+## HttpDNS 独立包
+
+HttpDNS 预览包通过 Transport 的 RawHttpClient 解析域名，提供实例缓存、TTL、同域并发合并和退出取消。完整工程保留 HTTPDNSSystem 兼容入口。[安装、回退规则与生命周期](Packaging/README-httpdns.md)
 
 ## WebSocket / Pomelo 独立包
 
