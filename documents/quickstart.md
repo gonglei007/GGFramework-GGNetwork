@@ -2,17 +2,27 @@
 
 此框架提供灵活的使用方式。可以选择完全使用框架附带的第三方接入能力；也可以选择自定义接入网络底层的实现。
 
+## 选择接入方式
+
+| 需求 | 接入路径 |
+| --- | --- |
+| 发送原始 HTTP、保留宿主自己的协议，或流式下载文件 | [Transport UPM 接入](../Packaging/README-transport.md) |
+| 建立 WebSocket/Pomelo 长连接 | [WebSocket UPM 接入](../GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket/README.md) |
+| 需要原有 HTTP 业务包装、HttpDNS 或 UI 适配 | 使用下文的完整工程接入 |
+
 ## 1. 导入
 
 - 复制 `GGNetwork/Assets/Scripts/GGNetwork/` 目录到你的工程
 - 复制 `GGNetwork/Assets/Scripts/Dependency/` 目录到你的工程（仅含 `GameDebugger` / `ZipUtil` 等；`Singleton` / `CoroutineUtil` / `TaskSystem` 已移至 GGFramework.Core）
+- 完整源码中的 `WebSocketNetworkClient` 依赖 `WebSocketPomeloClient`。按 [WebSocket 包说明](../GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket/README.md) 安装发布包，或从本仓复制该内嵌包到目标工程的 `Packages/`，选择其中一种。
+- 完整源码已包含 Raw HTTP、文件下载和共享驱动。完整工程沿用自己的实现；仅使用独立传输时，直接安装 Transport UPM 包即可。
 - 从本仓库的 `GGNetwork/Assets/LocalPackages` 安装或复制 SimpleJson，确保目标程序集能引用它。
 - 在 `Packages/manifest.json` 添加 **GGFramework.Core** 依赖（基础类单一源，经 UPM 引用）：`"com.gonglei.ggframework.core": "https://github.com/gonglei007/GGFramework-Core.git#v0.1.1"`
-- 不要复制 `.asmdef` 文件到你的工程，或者根据需要修改引用（若保留 asmdef，需让其引用 `GGFramework.Core.Runtime`）
+- 不要复制 `.asmdef` 文件到你的工程，或者根据需要修改引用（若保留 asmdef，需保持对 `GGFramework.Core.Runtime`、WebSocket 包程序集以及所选第三方依赖的引用）
 
 ### 工程依赖
 
-默认 HTTP 后端使用 Unity 原生 `UnityWebRequest`，长连接使用内置 WebSocket + Pomelo。底层也可通过 `IHTTPFactory` 或 `BaseNetworkClient` 替换。想先观察本机连接、收发和重连，可按 [Demo WebSocket 指南](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)运行回环示例。
+默认 HTTP 后端使用 Unity 原生 `UnityWebRequest`，长连接使用 WebSocket UPM 包中的 Pomelo 客户端。底层也可通过 `IHTTPFactory` 或 `BaseNetworkClient` 替换。想先观察本机连接、收发和重连，可按 [Demo WebSocket 指南](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)运行回环示例。
 
 | 依赖 | 说明 | 必选 |
 |----------|------|------|

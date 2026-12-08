@@ -44,7 +44,7 @@ git clone https://github.com/gonglei007/GGFramework-GGNetwork.git
 1. 用 Unity **6000.3.13f1** 打开 `GGNetwork` 工程，等待 Core 和 Unity 包解析完成。
 2. 查看模块场景 [Demo.unity](GGNetwork/Assets/Demo/Demo.unity) 与[演示脚本](GGNetwork/Assets/Demo/Scripts/Demo.cs)。联机前将 HTTP、Pomelo 地址 / 端口和 HttpDNS 配置替换为自己的测试服务。
 3. 按场景按钮观察请求、异常反馈和重连；希望先跑通本机回环 HTTP，可直接使用上方的独立 Demo。
-4. 接入现有工程时，复制框架与依赖目录，并按[快速接入指南](documents/quickstart.md)完成初始化和宿主回调绑定。
+4. 新项目先按[快速接入指南](documents/quickstart.md#选择接入方式)选择独立包或完整工程。完整工程接入还需要 WebSocket 包、Core 和对应程序集依赖。
 
 ### 实际 Unity 验证
 
@@ -153,7 +153,11 @@ public sealed class NetworkHello : MonoBehaviour
 
 ## 架构
 
-![GGNetwork 架构](documents/exports/GGNetwork_Architecture.png)
+完整工程的业务包装与独立包共用传输实现。独立 Transport 提供原始 HTTP 和文件下载，独立 WebSocket 提供 Pomelo 客户端，界面反馈与重连策略由宿主负责。
+
+![GGNetwork 完整工程与独立包的依赖关系](documents/exports/GGNetwork_Architecture.png)
+
+[draw.io 源图](documents/TDD/GGNetwork_Architecture.drawio)
 
 ### 关键流程时序图
 
