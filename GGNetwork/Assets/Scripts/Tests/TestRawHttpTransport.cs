@@ -31,6 +31,7 @@ public class TestRawHttpTransport
             yield return CancelsQueuedAndOwnedRequests(server);
             yield return CancelsActiveRequest(server);
             yield return RetainsProtocolErrorSnapshot(server);
+            yield return CanDisableRedirects(server);
             yield return PreservesLegacyHeadersAndEnvelope(server);
 
             yield return new ExitPlayMode();
@@ -113,6 +114,18 @@ public class TestRawHttpTransport
         Assert.That(client.CompletedCount, Is.EqualTo(1));
     }
 
+    private static IEnumerator CanDisableRedirects(Loopback server)
+    {
+        var sent = server.ReplyAsync("307 Temporary Redirect", "{}", $"Location: {server.Url}another-route\r\n");
+        using var client = new RawHttpClient();
+        using var exchange = client.Create(new RawHttpRequest(server.Url, redirectLimit: 0));
+        var pending = exchange.SendAsync();
+        yield return Until(() => pending.IsCompleted && sent.IsCompleted);
+        sent.GetAwaiter().GetResult();
+        Assert.That(pending.Result.StatusCode, Is.EqualTo(307));
+        Assert.That(pending.Result.Succeeded, Is.False);
+    }
+
     private static IEnumerator PreservesLegacyHeadersAndEnvelope(Loopback server)
     {
         var system = HttpNetworkSystem.Instance;
@@ -170,7 +183,7 @@ public class TestRawHttpTransport
 
         internal Task<TcpClient> AcceptAsync() => listener.AcceptTcpClientAsync();
 
-        internal async Task<string> ReplyAsync(string status, string body)
+        internal async Task<string> ReplyAsync(string status, string body, string extraHeaders = "")
         {
             using var client = await AcceptAsync().ConfigureAwait(false);
             using var stream = client.GetStream();
@@ -182,7 +195,7 @@ public class TestRawHttpTransport
 
             var bytes = Encoding.UTF8.GetBytes(body);
             var response = Encoding.ASCII.GetBytes(
-                $"HTTP/1.1 {status}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {bytes.Length}\r\nX-Loopback: test\r\nConnection: close\r\n\r\n");
+                $"HTTP/1.1 {status}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {bytes.Length}\r\nX-Loopback: test\r\n{extraHeaders}Connection: close\r\n\r\n");
             await stream.WriteAsync(response, 0, response.Length).ConfigureAwait(false);
             await stream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
             return headers.ToString();
