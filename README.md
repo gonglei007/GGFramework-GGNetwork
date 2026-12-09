@@ -47,7 +47,7 @@ git clone https://github.com/gonglei007/GGFramework-GGNetwork.git
 
 1. 用 Unity **6000.3.13f1** 打开 `GGNetwork` 工程，等待 Core 和 Unity 包解析完成。
 2. 查看模块场景 [Demo.unity](GGNetwork/Assets/Demo/Demo.unity) 与[演示脚本](GGNetwork/Assets/Demo/Scripts/Demo.cs)。联机前将 HTTP、Pomelo 地址 / 端口和 HttpDNS 配置替换为自己的测试服务。
-3. 按场景按钮观察请求、异常反馈和重连；希望先跑通本机回环 HTTP，可直接使用上方的独立 Demo。
+3. 按场景按钮观察请求、异常反馈和重连。单独克隆集成 Demo 即可用本地服务体验 HTTP、WebSocket 握手、收发、推送和断线重连。[WebSocket 操作步骤](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)
 4. 新项目先按[快速接入指南](documents/quickstart.md#选择接入方式)选择独立包或完整工程。完整工程接入还需要 WebSocket 包、Core 和对应程序集依赖。
 
 ### 实际 Unity 验证
@@ -274,7 +274,6 @@ sequenceDiagram
 
 * [如何快速接入?](documents/quickstart.md)
 * [技术手册](documents/manual.md)
-* 参考文档(TODO)
 
 ## 交流反馈
 
@@ -307,12 +306,6 @@ Best HTTP (Pro) 是付费商业插件，出于许可协议考虑**不随仓库�
 
 > **说明**：框架 HTTP 层与下载系统均已默认使用 **Unity 原生实现**，无需 Best HTTP (Pro) 即可运行。Best HTTP (Pro) 现为**可选回退**（`HttpNetworkSystem.UseUnityWebRequest=false` 时启用）；也可通过 `IHTTPFactory` 挂载其它第三方 HTTP 实现。
 
-## TODO-List
-
-* ~~把 PomeloClient 充分剥离出来，作为可选插件~~（已实现：内置 WebSocket + Pomelo 内部实现 `GGFramework.GGNetwork.Socket`，已作为默认长连接底层；`NetworkSystem.UseWebSocket` 可回退 TCP）
-* 更完整的 Demo 演示（含 WebSocket 长连接联机示例）
-* ~~补充架构分层示意图 (mermaid / SVG)~~（已补充：README 「关键流程时序图」新增 HTTP / WebSocket / 下载三张 mermaid 时序图）
-
 ## 更多资料
 
 * [游戏开发图谱](https://github.com/gonglei007/GameDevMind)
@@ -320,6 +313,6 @@ Best HTTP (Pro) 是付费商业插件，出于许可协议考虑**不随仓库�
 
 ## 自动化 Unity 回归与 CI
 
-本仓契约：[ci/unity-regression.json](ci/unity-regression.json)。EditMode 至少 162 项，包括可选 BestHTTP 缺失时的明确失败与诊断关闭；不替代真实服务联调。
+本仓契约：[ci/unity-regression.json](ci/unity-regression.json)。EditMode 门槛为 167 项，覆盖 HttpDNS 缓存和 TTL、下载生命周期及可选 BestHTTP 缺失时的错误反馈。
 
 共享执行器按 [Demo `6fba3a3`](https://github.com/gonglei007/GGFramework-Demo/tree/6fba3a32aae1951df8dd034dd15f36a36ab25895/tools/ci) 固定复用，保持本模块运行时依赖不变。[本地命令、一次性 Windows runner、触发规则、artifact 与边界](https://github.com/gonglei007/GGFramework-Demo/blob/6fba3a32aae1951df8dd034dd15f36a36ab25895/tools/ci/README.md)统一维护。分支 push 会排队真实 Unity job，PR 托管契约检查不能代替 Unity；没有 runner 时不会计为 Unity 通过。每轮结束后注销 runner，不安装服务、不上传 Unity 授权。
