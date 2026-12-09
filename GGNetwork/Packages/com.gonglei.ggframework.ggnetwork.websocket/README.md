@@ -26,4 +26,6 @@ client.Connect("ws://127.0.0.1:8080", null,
 
 客户端先交付握手数据，再发布 `CONNECTED`。从这个状态开始可使用 `Request` 和 `Notify`。回调可在后台线程执行，更新 Unity 对象前应切回主线程。宿主负责重连策略，并可用代次检查丢弃已排入主线程队列的旧结果。使用结束时调用 `client.Dispose()` 释放连接和心跳。
 
+当前开发源码还提供 `ConnectJson`、`RequestJson`、`NotifyJson` 和 `OnJson`。这些入口使用 JSON 字符串收发对象，调用方可以选择自己的序列化库。现有 `JsonObject` 重载仍可用于旧代码。
+
 完整的服务端回环示例见 [GGFramework-Demo](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)。包和完整 GGNetwork 工程共用同一份实现。

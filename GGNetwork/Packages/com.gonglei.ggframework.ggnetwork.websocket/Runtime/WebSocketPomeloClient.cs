@@ -48,6 +48,12 @@ namespace GGFramework.GGNetwork.Socket
 
         // ---- 连接 ----
 
+        /// <summary>Connects with a JSON object supplied by the caller's serializer.</summary>
+        public void ConnectJson(string url, string userJson, Action<string> handshakeCallback)
+        {
+            Connect(url, ParsePayload(userJson, nameof(userJson)), ToJsonCallback(handshakeCallback));
+        }
+
         /// <summary>
         /// 建立连接并握手。
         /// url 形如 ws://host:port[/path]，user 为握手附带用户信息。
@@ -165,6 +171,26 @@ namespace GGFramework.GGNetwork.Socket
 
         // ---- 请求 / 通知 / 订阅 ----
 
+        public void RequestJson(string route, string json, Action<string> callback) =>
+            Request(route, ParsePayload(json, nameof(json)), ToJsonCallback(callback));
+
+        public void NotifyJson(string route, string json) =>
+            Notify(route, ParsePayload(json, nameof(json)));
+
+        public void OnJson(string route, Action<string> callback) =>
+            On(route, ToJsonCallback(callback));
+
+        private static Action<JsonObject> ToJsonCallback(Action<string> callback) =>
+            callback == null ? null : value => callback(value?.ToString());
+
+        private static JsonObject ParsePayload(string json, string parameter)
+        {
+            if (json == null) return null;
+            if (SimpleJson.SimpleJson.TryDeserializeObject(json, out var body) && body is JsonObject value)
+                return value;
+            throw new ArgumentException("Pomelo payload must be a JSON object.", parameter);
+        }
+
         public void Request(string route, JsonObject msg, Action<JsonObject> callback)
         {
             if (state != WsNetWorkState.CONNECTED) return;
@@ -175,8 +201,6 @@ namespace GGFramework.GGNetwork.Socket
             {
                 id = reqId++;
             }
-            eventManager.AddCallBack(id, callback);
-
             byte[] data;
             try { data = messageProtocol.Encode(route, id, msg ?? new JsonObject()); }
             catch (Exception e)
@@ -184,6 +208,7 @@ namespace GGFramework.GGNetwork.Socket
                 Debug.LogError("[WS] encode fail: " + e.Message);
                 return;
             }
+            eventManager.AddCallBack(id, callback);
             Send(PackageType.PKG_DATA, data);
         }
 

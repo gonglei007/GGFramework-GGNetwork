@@ -32,9 +32,20 @@ namespace GGFramework.GGNetwork {
             }
             else if (callback != null)
             {
-                // 未注入 UI 实现时默认“确认”，避免调用方未传 callback 时抛 NullReferenceException（P0 修复）。
-                callback(true);
+                // Informational dialogs can complete without a host. Confirmation requires a decision.
+                callback(!confirm);
             }
+        }
+
+        internal void ConfirmRetry(string title, string message, Action retry)
+        {
+            bool decided = false;
+            ShowDialog(title, message, true, confirmed =>
+            {
+                if (decided) return;
+                decided = true;
+                if (confirmed) retry();
+            });
         }
 
         public void ShowWaiting(bool waiting) {

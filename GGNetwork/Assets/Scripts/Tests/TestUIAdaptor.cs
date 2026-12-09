@@ -20,16 +20,36 @@ public class TestUIAdaptor
         Assert.That(result, Is.EqualTo("LOCALIZED:network_error"));
     }
 
-    [Test]
-    public void Test_ShowDialog_NoCallback_CallsTrue()
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public void Test_ShowDialog_NoHost_CompletesWithoutAssumingConsent(bool confirm, bool expected)
     {
         var adaptor = new UIAdaptor();
         bool? callbackResult = null;
-        adaptor.ShowDialog("Title", "Message", true, (bool result) =>
+        adaptor.ShowDialog("Title", "Message", confirm, (bool result) =>
         {
             callbackResult = result;
         });
-        Assert.That(callbackResult, Is.True, "Without onDialog, callback should receive true");
+        Assert.That(callbackResult, Is.EqualTo(expected));
+    }
+
+    [TestCase(null, 0)]
+    [TestCase(false, 0)]
+    [TestCase(true, 1)]
+    public void ConfirmRetry_AcceptsOnlyTheFirstExplicitDecision(bool? confirmed, int expected)
+    {
+        var adaptor = new UIAdaptor();
+        if (confirmed.HasValue)
+            adaptor.onDialog = (_, _, _, done) =>
+            {
+                done(confirmed.Value);
+                done(true);
+            };
+        int retries = 0;
+
+        adaptor.ConfirmRetry("Title", "Message", () => retries++);
+
+        Assert.That(retries, Is.EqualTo(expected));
     }
 
     [Test]

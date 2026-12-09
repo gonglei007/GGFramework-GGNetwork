@@ -324,26 +324,17 @@ namespace GGFramework.GGNetwork
 
         private void OnExceptionHandler(HTTPRequest originalRequest, string message, ExceptionAction exceptionAction, Action<JsonObject> callback)
         {
-            //TODO: 可以考虑出错以后更改线路，以后再实现。
-            if (this.uiAdaptor == null) {
-                // 如果没有UIAdaptor,就不走重试流程，直接走提示，然后结束。
-                exceptionAction = ExceptionAction.Tips;
-            }
             switch (exceptionAction)
             {
                 case ExceptionAction.AutoRetry:
-                    //TODO: GL - 实现定时重试功能，避免立即无限尝试。
-                    uiAdaptor.ShowDialog("server_warning", message, true, (bool retry) => {
-                        DoSendRequest(originalRequest);
-                    });
-                    break;
                 case ExceptionAction.ConfirmRetry:
-                    uiAdaptor.ShowDialog("server_warning", message, true, (bool retry) => {
+                    uiAdaptor?.ConfirmRetry("server_warning", message, () => {
+                        if (!this) return;
                         DoSendRequest(originalRequest);
                     });
                     break;
                 case ExceptionAction.Tips:
-                    uiAdaptor.ShowDialog("server_warning", message, false, (bool retry) => {
+                    uiAdaptor?.ShowDialog("server_warning", message, false, (bool retry) => {
                         //TODO: 通过uiAdaptor.ShowInfo(Type[tip/dialog])来展示信息。
                         Debug.LogFormat("[http-error]只告知异常:{0}", originalRequest.GetUri().ToString());
                     });

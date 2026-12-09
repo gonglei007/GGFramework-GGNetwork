@@ -14,6 +14,26 @@ public class TestMessageProtocol
 {
     private const string Route = "connector.entryHandler.query";
 
+    [TestCase("[]")]
+    [TestCase("true")]
+    [TestCase("invalid-json")]
+    public void JsonClientEntryPointsRejectNonObjectPayloads(string json)
+    {
+        using var client = new WebSocketPomeloClient();
+        Assert.Throws<ArgumentException>(() => client.ConnectJson("ws://localhost", json, null));
+        Assert.Throws<ArgumentException>(() => client.RequestJson(Route, json, null));
+        Assert.Throws<ArgumentException>(() => client.NotifyJson(Route, json));
+    }
+
+    [Test]
+    public void JsonClientEntryPointsAcceptObjectPayloads()
+    {
+        using var client = new WebSocketPomeloClient();
+        Assert.DoesNotThrow(() => client.RequestJson(Route, "{\"hello\":\"world\"}", null));
+        Assert.DoesNotThrow(() => client.NotifyJson(Route, "{}"));
+        Assert.DoesNotThrow(() => client.OnJson(Route, _ => { }));
+    }
+
     private static byte[] JsonBytes(JsonObject obj)
     {
         return Encoding.UTF8.GetBytes(obj != null ? obj.ToString() : "{}");
