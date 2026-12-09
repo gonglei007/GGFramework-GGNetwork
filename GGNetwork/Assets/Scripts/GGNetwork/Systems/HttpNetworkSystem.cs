@@ -171,7 +171,7 @@ namespace GGFramework.GGNetwork
             if (!result)
             {
                 string errorMessage = "Illegal URL format!!!Url-" + url;
-                GameDebugger.sPushLog(errorMessage);
+                UnityEngine.Debug.LogWarning(errorMessage);
                 throw new Exception(errorMessage);
             }
             serviceUrls[service] = url;
@@ -295,7 +295,7 @@ namespace GGFramework.GGNetwork
                 httpAddress = HTTPDNSSystem.Instance.GetURLByIP(httpAddress);
             }
             command = PreProcessParam(command);
-            GameDebugger.sPushLog(string.Format("url:{0} - command:{1}", httpAddress, command));
+            UnityEngine.Debug.Log(string.Format("url:{0} - command:{1}", httpAddress, command));
 
             Uri baseUri = new Uri(httpAddress);
             Debug.Log("Http get: base Uri->" + baseUri.ToString());
@@ -520,7 +520,7 @@ namespace GGFramework.GGNetwork
             }
             catch (Exception e)
             {
-                GameDebugger.sPushLog("Web post error!" + e.ToString());
+                UnityEngine.Debug.LogWarning("Web post error: " + e);
             }
         }
 

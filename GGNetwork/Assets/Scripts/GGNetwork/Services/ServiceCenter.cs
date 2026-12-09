@@ -48,7 +48,7 @@ namespace GGFramework.GGNetwork
                 }
                 catch (Exception e)
                 {
-                    GameDebugger.sPushLog("Request getServiceList failed!!!" + e.ToString());
+                    UnityEngine.Debug.LogWarning("Request getServiceList failed: " + e);
                 }
             });
         }

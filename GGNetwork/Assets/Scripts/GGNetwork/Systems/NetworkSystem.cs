@@ -140,7 +140,7 @@ namespace GGFramework.GGNetwork
             {
                 client.onConnected = (JsonObject param) =>
                 {
-                    GameDebugger.sPushLog("连接服务器成功!" + param.ToString() + "-" + System.Threading.Thread.CurrentThread.ManagedThreadId);
+                    UnityEngine.Debug.Log("连接服务器成功!" + param.ToString() + "-" + System.Threading.Thread.CurrentThread.ManagedThreadId);
                     callback(result);
                 };
                 client.Open(host, port);

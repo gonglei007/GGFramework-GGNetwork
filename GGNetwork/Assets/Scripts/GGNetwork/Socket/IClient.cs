@@ -202,7 +202,6 @@ namespace GGFramework.GGNetwork
         public void OnRequestFinish(NetworkRequest request)
         {
             Debug.LogFormat("Request result!!!-route:{0} | state:{1} | error:{2}", request.route, request.State, request.errorMessage);
-            //GameDebugger.Instance.PushLogFormat("Request result!!!-route:{0} | state:{1} | error:{2}", request.route, request.State, request.errorMessage);
             //Debug.Log("Request response->" + request.route);
             uiAdaptor.ShowWaiting(false);
             switch (request.State)
@@ -213,7 +212,7 @@ namespace GGFramework.GGNetwork
                         if (request.data.ContainsKey("response"))
                         {
                             string responseData = request.data["response"].ToString();
-                            string str = ZipUtil.Unzip(responseData);
+                            string str = GGFramework.Core.GZipText.DecompressBase64(responseData);
                             str = str.Replace("\\", "");
                             request.data = (JsonObject)SimpleJson.SimpleJson.DeserializeObject(str);
                         }
@@ -239,7 +238,7 @@ namespace GGFramework.GGNetwork
                         }
                         else
                         {
-                            GameDebugger.sPushLog("Invalid response data!!!" + request.data.ToString());
+                            UnityEngine.Debug.LogWarning("Invalid response data: " + request.data);
                             uiAdaptor.ShowDialog("server_warning", "server_error", true, null);
                         }
                     }

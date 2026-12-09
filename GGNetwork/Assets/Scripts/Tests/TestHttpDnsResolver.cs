@@ -60,7 +60,9 @@ public class TestHttpDnsResolver
         var one = resolver.ResolveAsync("example.test", cancellation.Token);
         var two = resolver.ResolveAsync("Example.Test.");
         cancellation.Cancel();
-        Assert.ThrowsAsync<TaskCanceledException>(async () => await one);
+        var completed = await Task.WhenAny(one, Task.Delay(TimeSpan.FromSeconds(5)));
+        Assert.That(completed, Is.SameAs(one));
+        Assert.That(one.IsCanceled, Is.True);
         Assert.That(two.IsCompleted, Is.False);
         response.SetResult(Record());
         Assert.That((await two).Answer, Is.Not.Null);

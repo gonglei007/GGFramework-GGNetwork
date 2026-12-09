@@ -145,7 +145,7 @@ namespace GGFramework.GGNetwork
 					}
 					else
 					{
-						GameDebugger.Instance.PushLog(string.Format("{0} callback is null! ", this.route));
+						UnityEngine.Debug.LogWarning(string.Format("{0} callback is null! ", this.route));
 					}
 					break;
 				case CallbackType.CT_CALLBACK2:
@@ -155,7 +155,7 @@ namespace GGFramework.GGNetwork
 					}
 					else
 					{
-						GameDebugger.Instance.PushLog(string.Format("{0} callback is null! ", this.route));
+						UnityEngine.Debug.LogWarning(string.Format("{0} callback is null! ", this.route));
 					}
 					break;
 				case CallbackType.CT_LUACALLBACK:
@@ -165,7 +165,7 @@ namespace GGFramework.GGNetwork
 					}
 					else
 					{
-						GameDebugger.Instance.PushLog(string.Format("{0} callback is null! ", this.route));
+						UnityEngine.Debug.LogWarning(string.Format("{0} callback is null! ", this.route));
 					}
 					break;
 				case CallbackType.CT_LUACALLBACK2:
@@ -176,7 +176,7 @@ namespace GGFramework.GGNetwork
 					}
 					else
 					{
-						GameDebugger.Instance.PushLog(string.Format("{0} callback is null! ", this.route));
+						UnityEngine.Debug.LogWarning(string.Format("{0} callback is null! ", this.route));
 					}
 					break;
 			}

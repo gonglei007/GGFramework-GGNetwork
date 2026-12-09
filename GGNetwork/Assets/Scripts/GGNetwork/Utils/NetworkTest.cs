@@ -47,13 +47,13 @@ namespace GGFramework.GGNetwork
             if (addressList.Length <= 0)
             {
                 // 傳入的地址列表有問題。
-                GameDebugger.Instance.PushLog("addreslist is empty!");
+                UnityEngine.Debug.LogWarning("Address list is empty.");
                 foundUrl = null;
             }
             else
             {
                 // 都没有返回结果，给第一个地址
-                GameDebugger.Instance.PushLogFormat("Network speed test timeout! Use the default url:{0}", addressList[0]);
+                UnityEngine.Debug.LogWarningFormat("Network speed test timeout! Use the default url:{0}", addressList[0]);
                 foundUrl = addressList[0];
             }
             finishCallback(foundUrl);
@@ -66,7 +66,7 @@ namespace GGFramework.GGNetwork
             {
                 Ping ping = pingTable[url];
                 // 因爲檢測頻率較高（10ms），所以第一個找到的就可以用，其他不用再做檢測了。
-                GameDebugger.Instance.PushLog("--->" + ping.time);
+                UnityEngine.Debug.Log("--->" + ping.time);
                 if (ping.isDone)
                 {
                     foundUrl = url;

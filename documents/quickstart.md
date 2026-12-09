@@ -13,11 +13,10 @@
 ## 1. 导入
 
 - 复制 `GGNetwork/Assets/Scripts/GGNetwork/` 目录到你的工程
-- 复制 `GGNetwork/Assets/Scripts/Dependency/` 目录到你的工程（仅含 `GameDebugger` / `ZipUtil` 等；`Singleton` / `CoroutineUtil` / `TaskSystem` 已移至 GGFramework.Core）
 - 完整源码中的 `WebSocketNetworkClient` 依赖 `WebSocketPomeloClient`。按 [WebSocket 包说明](../GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket/README.md) 安装发布包，或从本仓复制该内嵌包到目标工程的 `Packages/`，选择其中一种。
 - 完整源码已包含 Raw HTTP、文件下载和共享驱动。完整工程沿用自己的实现；仅使用独立传输时，直接安装 Transport UPM 包即可。
 - 从本仓库的 `GGNetwork/Assets/LocalPackages` 安装或复制 SimpleJson，确保目标程序集能引用它。
-- 在 `Packages/manifest.json` 添加 **GGFramework.Core** 依赖（基础类单一源，经 UPM 引用）：`"com.gonglei.ggframework.core": "https://github.com/gonglei007/GGFramework-Core.git#v0.1.1"`
+- 在 `Packages/manifest.json` 添加 **GGFramework.Core** 依赖（基础类单一源，经 UPM 引用）：`"com.gonglei.ggframework.core": "https://github.com/gonglei007/GGFramework-Core.git#v0.4.0-preview.3"`
 - 不要复制 `.asmdef` 文件到你的工程，或者根据需要修改引用（若保留 asmdef，需保持对 `GGFramework.Core.Runtime`、WebSocket 包程序集以及所选第三方依赖的引用）
 
 ### 工程依赖
@@ -26,7 +25,7 @@
 
 | 依赖 | 说明 | 必选 |
 |----------|------|------|
-| GGFramework.Core | 基础类单一源（`Singleton` / `CoroutineUtil` / `TaskSystem`），UPM git URL 引用 `#v0.1.1` | 是 |
+| GGFramework.Core | 基础类与旧长连接 GZip 文本（`Singleton` / `CoroutineUtil` / `TaskSystem` / `GZipText`），UPM git URL 引用 `#v0.4.0-preview.3` | 是 |
 | SimpleJson | 一个简单轻便的 Json 库 | 是 |
 | Best HTTP (Pro) | 一个优秀的 Http 网络库（现为可选回退，默认用内置 `UnityWebRequest`） | 否，可替换 |
 | Unity WebSocket (Pomelo) | Pomelo 网络框架的客户端网络库（现为可选回退，默认用内置 WebSocket） | 否，可替换 |
@@ -185,6 +184,8 @@ NetworkSystem.Instance.SendRequest(
 // 断开连接
 NetworkSystem.Instance.CloseClient("game");
 ```
+
+完整工程旧 `IClient` 的压缩响应仍是 Base64 包裹的 UTF-8 GZip 文本。响应送入 [Core GZipText](https://github.com/gonglei007/GGFramework-Core#040-preview3gzip-文本编解码) 解码，再交给原业务回调。诊断日志可在 Unity Console 查看。
 
 ## 6. 下载系统使用
 
