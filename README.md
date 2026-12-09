@@ -30,7 +30,7 @@ https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transpor
 
 ## HttpDNS 独立包
 
-HttpDNS 预览包通过 Transport 的 RawHttpClient 解析域名，提供实例缓存、TTL、同域并发合并和退出取消。完整工程保留 HTTPDNSSystem 兼容入口。[安装、回退规则与生命周期](Packaging/README-httpdns.md)
+HttpDNS `0.1.0-preview.2` 通过 Transport `0.1.0-preview.5` 的 `RawHttpClient` 发送解析请求，提供实例缓存、TTL、同域并发合并和退出取消。完整工程的 `HTTPDNSSystem` 兼容入口复用同一份解析器源码。Demo 直接安装独立包，固定到 `35d90b2`。 [发布包](https://github.com/gonglei007/GGFramework-GGNetwork/tree/httpdns-v0.1.0-preview.2/HttpDNS) · [安装与回退规则](Packaging/README-httpdns.md) · [Demo 回环体验](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/showcase-guide.md#httpdns-回环体验)
 
 ## WebSocket / Pomelo 独立包
 
@@ -161,7 +161,7 @@ public sealed class NetworkHello : MonoBehaviour
 
 ![GGNetwork 完整工程与独立包的依赖关系](documents/exports/GGNetwork_Architecture.png)
 
-虚线表示完整工程的 HTTP 请求可以在发送前查询 HttpDNS 缓存。默认关闭，启用后仅在命中缓存时替换域名。解析服务地址由宿主配置。[HttpDNS 配置](documents/quickstart.md#7-httpdns-配置) · [draw.io 源图](documents/TDD/GGNetwork_Architecture.drawio)
+完整工程通过虚线所示的可选入口，在发送前查询 `HTTPDNSSystem` 的缓存。该功能默认关闭，启用后只对命中缓存的明文 HTTP 路径替换域名。另一条虚线表示旧入口与独立包共享解析器源码。独立包依赖 Transport，Demo 直接固定发布包，解析失败时由宿主沿用原域名。[HttpDNS 配置](documents/quickstart.md#7-httpdns-配置) · [draw.io 源图](documents/TDD/GGNetwork_Architecture.drawio)
 
 ### 关键流程时序图
 

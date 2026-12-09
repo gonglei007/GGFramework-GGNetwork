@@ -1,6 +1,6 @@
 <mxfile host="Electron" type="device">
   <diagram id="GGNetwork_arch" name="GGNetwork 架构">
-    <mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1180" pageHeight="740">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1180" pageHeight="760">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -22,7 +22,7 @@
         <mxCell id="addons" value="&lt;b&gt;UI 与日志适配&lt;/b&gt;&lt;br&gt;界面反馈、遮罩与日志" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fillColor=#fff;strokeColor=#4b647b;" vertex="1" parent="1">
           <mxGeometry x="868" y="145" width="230" height="43" as="geometry" />
         </mxCell>
-        <mxCell id="httpdns" value="&lt;b&gt;HTTPDNSSystem&lt;/b&gt;&lt;br&gt;可选解析 · TTL 缓存" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fillColor=#fbf1df;strokeColor=#bf9857;" vertex="1" parent="1">
+        <mxCell id="httpdns" value="&lt;b&gt;HTTPDNSSystem&lt;/b&gt;&lt;br&gt;完整工程兼容入口" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fillColor=#fbf1df;strokeColor=#bf9857;" vertex="1" parent="1">
           <mxGeometry x="250" y="261" width="190" height="44" as="geometry" />
         </mxCell>
         <mxCell id="transport" value="Transport UPM" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fillColor=#e6f3f1;strokeColor=#b6c4d0;verticalAlign=top;spacingTop=10;fontStyle=1;align=left;spacingLeft=16;" vertex="1" parent="1">
@@ -42,6 +42,12 @@
         </mxCell>
         <mxCell id="best" value="&lt;b&gt;可选 BestHTTP 后端&lt;/b&gt;&lt;br&gt;GGNETWORK_BESTHTTP" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fillColor=#fbf1df;strokeColor=#bf9857;" vertex="1" parent="1">
           <mxGeometry x="868" y="192" width="230" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="dns_package" value="&lt;b&gt;HttpDNS UPM · 0.1.0-preview.2&lt;/b&gt;&lt;br&gt;HttpDnsResolver / RawHttpDnsProvider&lt;br&gt;TTL 缓存、同域查询合并" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fillColor=#fbf1df;strokeColor=#bf9857;" vertex="1" parent="1">
+          <mxGeometry x="855" y="399" width="280" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="demo" value="&lt;b&gt;GGFramework-Demo&lt;/b&gt;&lt;br&gt;固定 HttpDNS 发布提交 35d90b2&lt;br&gt;本机解析、TTL 与回退体验" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fillColor=#edf2f6;strokeColor=#4b647b;" vertex="1" parent="1">
+          <mxGeometry x="855" y="571" width="280" height="87" as="geometry" />
         </mxCell>
         <mxCell id="unity" value="&lt;b&gt;UnityWebRequest&lt;/b&gt;（默认）&lt;br&gt;HTTP(S) 请求与文件落盘" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fillColor=#edf2f6;strokeColor=#4b647b;" vertex="1" parent="1">
           <mxGeometry x="235" y="610" width="330" height="68" as="geometry" />
@@ -65,6 +71,19 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="file_driver" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#526a80;strokeWidth=1.4;" edge="1" parent="1" source="file" target="driver">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="facade_dns_source" value="共享解析器源码" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=open;endFill=0;strokeColor=#93632c;strokeWidth=1.4;dashed=1;jumpStyle=arc;jumpSize=7;exitX=1;exitY=0.67;entryX=0.8;entryY=0;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="httpdns" target="dns_package">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="445" y="290"/><mxPoint x="445" y="324"/><mxPoint x="1079" y="324"/></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="dns_transport" value="解析请求" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#526a80;strokeWidth=1.4;jumpStyle=arc;jumpSize=7;exitX=0.2;exitY=0;entryX=0.8;entryY=0;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dns_package" target="raw">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="911" y="369"/><mxPoint x="265" y="369"/></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="demo_dns_pin" value="直接依赖" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#526a80;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="demo" target="dns_package">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="driver_unity" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#526a80;strokeWidth=1.4;" edge="1" parent="1" source="driver" target="unity">
