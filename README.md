@@ -2,7 +2,7 @@
 
 面向 Unity 游戏客户端的可插拔网络框架，支持 HTTP、WebSocket / Pomelo、HttpDNS、下载、异常重试与断线重连。
 
-[![Unity 6000.3.13f1](https://img.shields.io/badge/Unity-6000.3.13f1-222222?logo=unity)](https://github.com/gonglei007/GGFramework-GGNetwork/blob/main/GGNetwork/ProjectSettings/ProjectVersion.txt) [![Core dependency v0.4.0-preview.3](https://img.shields.io/badge/Core_dependency-v0.4.0--preview.3-2563eb)](https://github.com/gonglei007/GGFramework-Core/tree/v0.4.0-preview.3) [![Branch main](https://img.shields.io/badge/Branch-main-64748b)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/main)
+[![Unity 6000.7.0f1](https://img.shields.io/badge/Unity-6000.7.0f1-222222?logo=unity)](https://github.com/gonglei007/GGFramework-GGNetwork/blob/main/GGNetwork/ProjectSettings/ProjectVersion.txt) [![Core dependency v0.4.0-preview.3](https://img.shields.io/badge/Core_dependency-v0.4.0--preview.3-2563eb)](https://github.com/gonglei007/GGFramework-Core/tree/v0.4.0-preview.3) [![Branch main](https://img.shields.io/badge/Branch-main-64748b)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/main)
 
 ## 项目导航
 
@@ -45,7 +45,7 @@ git clone https://github.com/gonglei007/GGFramework-GGNetwork.git
 # 在 Unity Hub 中打开 GGFramework-GGNetwork/GGNetwork
 ```
 
-1. 用 Unity **6000.3.13f1** 打开 `GGNetwork` 工程，等待 Core 和 Unity 包解析完成。
+1. 用 Unity **6000.7.0f1** 打开 `GGNetwork` 工程，等待 Core 和 Unity 包解析完成。
 2. 查看模块场景 [Demo.unity](GGNetwork/Assets/Demo/Demo.unity) 与[演示脚本](GGNetwork/Assets/Demo/Scripts/Demo.cs)。联机前将 HTTP、Pomelo 地址 / 端口和 HttpDNS 配置替换为自己的测试服务。
 3. 按场景按钮观察请求、异常反馈和重连。单独克隆集成 Demo 即可用本地服务体验 HTTP、WebSocket 握手、收发、推送和断线重连。[WebSocket 操作步骤](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)
 4. 新项目先按[快速接入指南](documents/quickstart.md#选择接入方式)选择独立包或完整工程。完整工程接入还需要 WebSocket 包、Core 和对应程序集依赖。

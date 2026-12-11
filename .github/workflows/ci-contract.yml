@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: gonglei007/GGFramework-Demo
-          ref: 6fba3a32aae1951df8dd034dd15f36a36ab25895
+          ref: 285e4c50eb0d8df8690527396999ea7cc7ee8d45
           path: .ci-tools
           sparse-checkout: tools/ci
           persist-credentials: false
