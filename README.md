@@ -52,6 +52,8 @@ git clone https://github.com/gonglei007/GGFramework-GGNetwork.git
 
 ### 实际 Unity 验证
 
+Unity `6000.7.0f1` 的共享回归已在 `main` 提交 `3a52be4` 上完成，实际 Unity 作业通过。覆盖范围以该次作业及其验收产物为准。[GitHub Actions](https://github.com/gonglei007/GGFramework-GGNetwork/actions/runs/48784967494)
+
 2026-11-20 在 Windows 11 / Unity 6000.3.13f1 实跑默认工程：EditMode **162 通过、0 失败、0 跳过**，退出码 0（含 2 项可选依赖回归）。[环境、时间、原始 XML 摘要及逐项结果](documents/unity-verification-2026-11-20.json)。首次原始检出因缺失 BestHTTP 无法编译，修复后重跑通过；这不是第三方后端或真实业务服务的联调结论。
 
 ### 可选 BestHTTP 依赖

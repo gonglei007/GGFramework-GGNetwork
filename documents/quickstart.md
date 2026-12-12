@@ -8,7 +8,8 @@
 | --- | --- |
 | 发送原始 HTTP、保留宿主自己的协议，或流式下载文件 | [Transport UPM 接入](../Packaging/README-transport.md) |
 | 建立 WebSocket/Pomelo 长连接 | [WebSocket UPM 接入](../GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket/README.md) |
-| 需要原有 HTTP 业务包装、HttpDNS 或 UI 适配 | 使用下文的完整工程接入 |
+| 为宿主提供域名解析、TTL 缓存、并发合并和失败回退 | [HttpDNS UPM 接入](../Packaging/README-httpdns.md) |
+| 接入原有 HTTP 业务包装、`HTTPDNSSystem` 或 UI 适配 | 使用下文的完整工程接入 |
 
 ## 1. 导入
 
