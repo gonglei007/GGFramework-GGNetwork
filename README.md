@@ -36,6 +36,8 @@ HttpDNS `0.1.0-preview.2` 通过 Transport `0.1.0-preview.5` 的 `RawHttpClient`
 
 `com.gonglei.ggframework.ggnetwork.websocket` 预览版提供 WebSocket 握手、心跳、Pomelo 请求与响应及服务端推送。完整工程也引用这份包源码。宿主负责重连间隔、上限和界面状态。 [安装与 API 示例](GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket/README.md) · [Demo 回环体验](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)
 
+`main` 支持在断开通知中复用同一个客户端重连。旧请求回调随连接清理，推送订阅保留。[断开和重连约定](GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket/README.md#断开和重连main) · [重连回归测试](GGNetwork/Assets/Scripts/Tests/TestWebSocketReconnect.cs)
+
 ## 快速开始
 
 在准备存放代码的目录运行：

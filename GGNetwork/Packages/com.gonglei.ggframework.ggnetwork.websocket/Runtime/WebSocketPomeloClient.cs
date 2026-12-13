@@ -27,10 +27,11 @@ namespace GGFramework.GGNetwork.Socket
         // ---- 状态事件 ----
         public event Action<WsNetWorkState> OnNetWorkStateChanged;
 
-        private readonly object reqIdLock = new object();
         private uint reqId = 1;
+        private long generation;
 
-        private WebSocketClient ws;
+        private readonly Func<IWebSocketTransport> createTransport;
+        private IWebSocketTransport ws;
         private PackageStream stream;
         private HandShakeService handshake;
         private MessageProtocol messageProtocol;
@@ -41,9 +42,32 @@ namespace GGFramework.GGNetwork.Socket
 
         public WsNetWorkState NetworkState { get { lock (stateLock) return state; } }
 
-        public WebSocketPomeloClient()
+        public WebSocketPomeloClient() : this(() => new WebSocketClient()) { }
+
+        internal WebSocketPomeloClient(Func<IWebSocketTransport> createTransport)
         {
+            this.createTransport = createTransport;
             eventManager = new EventManager();
+        }
+
+        // A timer tick may already be queued when its handshake is stopped.
+        private sealed class ConnectionSession : IProtocolSession
+        {
+            private readonly WebSocketPomeloClient owner;
+            private readonly IWebSocketTransport transport;
+
+            public ConnectionSession(WebSocketPomeloClient owner, IWebSocketTransport transport)
+            {
+                this.owner = owner;
+                this.transport = transport;
+            }
+
+            public void Send(PackageType type, byte[] body) =>
+                owner.WithTransport(transport, () => owner.Send(type, body));
+            public void Send(PackageType type) =>
+                owner.WithTransport(transport, () => owner.Send(type));
+            public void OnStateChanged(WsNetWorkState state) =>
+                owner.WithTransport(transport, () => owner.OnStateChanged(state));
         }
 
         // ---- 连接 ----
@@ -62,12 +86,14 @@ namespace GGFramework.GGNetwork.Socket
         {
             lock (stateLock)
             {
-                Disconnect(WsNetWorkState.CLOSED, true);
+                if (eventManager == null) throw new ObjectDisposedException(nameof(WebSocketPomeloClient));
+                DisposeInner();
+                long attempt = generation;
+                ChangeState(WsNetWorkState.CLOSED);
+                if (generation != attempt) return;
 
-                ChangeState(WsNetWorkState.CONNECTING);
-
-                var transport = new WebSocketClient();
-                var handshakeService = new HandShakeService(this);
+                var transport = createTransport();
+                var handshakeService = new HandShakeService(new ConnectionSession(this, transport));
                 ws = transport;
                 stream = new PackageStream(OnPackage);
                 handshake = handshakeService;
@@ -76,11 +102,18 @@ namespace GGFramework.GGNetwork.Socket
                 transport.OnError += error => WithTransport(transport, () => OnWsError(error));
                 transport.OnClosed += () => WithTransport(transport, OnWsClosed);
                 transport.OnDataReceived += data => WithTransport(transport, () => OnWsData(data));
-                transport.Connect(url);
+                ChangeState(WsNetWorkState.CONNECTING);
+                if (generation != attempt) return;
+                try { transport.Connect(url); }
+                catch
+                {
+                    if (generation == attempt) Disconnect(WsNetWorkState.CLOSED, true);
+                    throw;
+                }
             }
         }
 
-        private void WithTransport(WebSocketClient transport, Action callback)
+        private void WithTransport(IWebSocketTransport transport, Action callback)
         {
             lock (stateLock)
             {
@@ -95,16 +128,17 @@ namespace GGFramework.GGNetwork.Socket
 
         private void OnWsError(string msg)
         {
+            DisposeInner();
+            long closed = generation;
             Debug.LogError("[WS] error: " + msg);
             ChangeState(WsNetWorkState.ERROR);
-            DisposeInner();
-            ChangeState(WsNetWorkState.DISCONNECTED);
+            if (generation == closed) ChangeState(WsNetWorkState.DISCONNECTED);
         }
 
         private void OnWsClosed()
         {
-            ChangeState(WsNetWorkState.DISCONNECTED);
             DisposeInner();
+            ChangeState(WsNetWorkState.DISCONNECTED);
         }
 
         private void OnPackage(Package pkg)
@@ -128,8 +162,7 @@ namespace GGFramework.GGNetwork.Socket
                         else
                         {
                             Debug.LogError("[WS] handshake fail: " + (error ?? "invalid data"));
-                            ChangeState(WsNetWorkState.ERROR);
-                            DisposeInner();
+                            Disconnect(WsNetWorkState.ERROR, true);
                         }
                     }
                     break;
@@ -147,8 +180,7 @@ namespace GGFramework.GGNetwork.Socket
 
                 case PackageType.PKG_KICK:
                     Debug.LogWarning("[WS] kicked by server.");
-                    ChangeState(WsNetWorkState.DISCONNECTED);
-                    DisposeInner();
+                    OnWsClosed();
                     break;
             }
         }
@@ -193,43 +225,40 @@ namespace GGFramework.GGNetwork.Socket
 
         public void Request(string route, JsonObject msg, Action<JsonObject> callback)
         {
-            if (state != WsNetWorkState.CONNECTED) return;
-            if (messageProtocol == null || ws == null || !ws.IsOpen) return;
-
-            uint id;
-            lock (reqIdLock)
-            {
-                id = reqId++;
-            }
-            byte[] data;
-            try { data = messageProtocol.Encode(route, id, msg ?? new JsonObject()); }
-            catch (Exception e)
-            {
-                Debug.LogError("[WS] encode fail: " + e.Message);
-                return;
-            }
-            eventManager.AddCallBack(id, callback);
-            Send(PackageType.PKG_DATA, data);
+            SendMessage(route, msg, callback, true);
         }
 
         public void Notify(string route, JsonObject msg)
         {
-            if (state != WsNetWorkState.CONNECTED) return;
-            if (messageProtocol == null || ws == null || !ws.IsOpen) return;
+            SendMessage(route, msg, null, false);
+        }
 
-            byte[] data;
-            try { data = messageProtocol.Encode(route, 0, msg ?? new JsonObject()); }
-            catch (Exception e)
+        private void SendMessage(string route, JsonObject msg, Action<JsonObject> callback, bool request)
+        {
+            lock (stateLock)
             {
-                Debug.LogError("[WS] encode fail: " + e.Message);
-                return;
+                if (state != WsNetWorkState.CONNECTED || messageProtocol == null || ws == null || !ws.IsOpen) return;
+                uint id = request ? reqId++ : 0;
+                if (reqId == 0) reqId = 1;
+                byte[] data;
+                try { data = messageProtocol.Encode(route, id, msg ?? new JsonObject()); }
+                catch (Exception e)
+                {
+                    Debug.LogError("[WS] encode fail: " + e.Message);
+                    return;
+                }
+                if (request) eventManager.AddCallBack(id, callback);
+                Send(PackageType.PKG_DATA, data);
             }
-            Send(PackageType.PKG_DATA, data);
         }
 
         public void On(string route, Action<JsonObject> action)
         {
-            eventManager.AddOnEvent(route, action);
+            lock (stateLock)
+            {
+                if (eventManager == null) throw new ObjectDisposedException(nameof(WebSocketPomeloClient));
+                eventManager.AddOnEvent(route, action);
+            }
         }
 
         public void Disconnect(WsNetWorkState finalState, bool reset)
@@ -238,7 +267,6 @@ namespace GGFramework.GGNetwork.Socket
             {
                 if (!reset && ws == null && stream == null) return;
 
-                if (handshake != null) handshake.StopHeartBeat();
                 DisposeInner();
 
                 ChangeState(finalState);
@@ -249,50 +277,54 @@ namespace GGFramework.GGNetwork.Socket
 
         public void Send(PackageType type, byte[] body)
         {
-            if (ws == null || !ws.IsOpen) return;
-            ws.SendBinary(PackageProtocol.Encode(type, body));
+            lock (stateLock)
+                if (ws != null && ws.IsOpen) ws.SendBinary(PackageProtocol.Encode(type, body));
         }
 
         public void Send(PackageType type)
         {
-            if (ws == null || !ws.IsOpen) return;
-            ws.SendBinary(PackageProtocol.Encode(type));
+            Send(type, null);
         }
 
         public void OnStateChanged(WsNetWorkState s)
         {
-            // 心跳超时等内部触发
-            ChangeState(s);
+            if (s == WsNetWorkState.DISCONNECTED || s == WsNetWorkState.TIMEOUT || s == WsNetWorkState.ERROR)
+                Disconnect(s, false);
+            else
+                ChangeState(s);
         }
 
         // ---- 内部 ----
 
         private void ChangeState(WsNetWorkState s)
         {
-            bool changed = false;
             lock (stateLock)
             {
-                if (state != s)
+                if (state == s) return;
+                state = s;
+                long notifying = generation;
+                var listeners = OnNetWorkStateChanged;
+                if (listeners == null) return;
+                foreach (Action<WsNetWorkState> listener in listeners.GetInvocationList())
                 {
-                    state = s;
-                    changed = true;
+                    // A previous listener can disconnect or start a replacement synchronously.
+                    if (generation != notifying || state != s) break;
+                    try { listener(s); }
+                    catch (Exception e) { Debug.LogError(e); }
                 }
-            }
-            if (changed && OnNetWorkStateChanged != null)
-            {
-                try { OnNetWorkStateChanged(state); }
-                catch (Exception e) { Debug.LogError(e); }
             }
         }
 
         private void DisposeInner()
         {
-            if (stream != null) { stream.Dispose(); stream = null; }
+            generation++;
             var transport = ws;
             ws = null;
-            transport?.Dispose();
+            if (stream != null) { stream.Dispose(); stream = null; }
             if (handshake != null) { handshake.StopHeartBeat(); handshake = null; }
             messageProtocol = null;
+            eventManager?.ClearCallbacks();
+            transport?.Dispose();
         }
 
         public void Dispose()
@@ -301,6 +333,8 @@ namespace GGFramework.GGNetwork.Socket
             {
                 DisposeInner();
                 if (eventManager != null) { eventManager.Dispose(); eventManager = null; }
+                state = WsNetWorkState.CLOSED;
+                OnNetWorkStateChanged = null;
             }
         }
     }

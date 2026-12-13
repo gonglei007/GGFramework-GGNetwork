@@ -77,6 +77,11 @@ namespace GGFramework.GGNetwork.Socket
             return true;
         }
 
+        internal void ClearCallbacks()
+        {
+            lock (lockObj) callBackMap.Clear();
+        }
+
         public void Dispose()
         {
             lock (lockObj)

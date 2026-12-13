@@ -66,14 +66,12 @@ namespace GGFramework.GGNetwork.Socket
 
         public void Stop()
         {
-            if (timer != null)
-            {
-                timer.Enabled = false;
-                timer.Elapsed -= OnTick;
-                timer.Dispose();
-                timer = null;
-            }
             disposed = true;
+            // A timeout and a transport close may stop the same timer concurrently.
+            var stopped = System.Threading.Interlocked.Exchange(ref timer, null);
+            if (stopped == null) return;
+            stopped.Elapsed -= OnTick;
+            stopped.Dispose();
         }
     }
 }

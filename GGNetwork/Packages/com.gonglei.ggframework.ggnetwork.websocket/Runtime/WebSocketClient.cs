@@ -4,8 +4,21 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Tests")]
+
 namespace GGFramework.GGNetwork.Socket
 {
+    internal interface IWebSocketTransport : IDisposable
+    {
+        event Action OnConnected;
+        event Action<string> OnError;
+        event Action OnClosed;
+        event Action<byte[]> OnDataReceived;
+        bool IsOpen { get; }
+        void Connect(string url);
+        void SendBinary(byte[] data);
+    }
+
     /// <summary>
     /// 基于 System.Net.WebSockets.ClientWebSocket 的传输层封装。
     ///
@@ -20,7 +33,7 @@ namespace GGFramework.GGNetwork.Socket
     ///   - 收到的字节是「完整的 WebSocket 二进制消息」，上层再按 Pomelo 包协议切分。
     ///   - 协议层对网络帧的粘包/拆包由 PomeloPackageStream 处理（见 PackageStream）。
     /// </summary>
-    public class WebSocketClient : IDisposable
+    public class WebSocketClient : IWebSocketTransport
     {
         private ClientWebSocket ws;
         private Uri uri;

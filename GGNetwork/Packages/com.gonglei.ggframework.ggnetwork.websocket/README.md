@@ -28,4 +28,14 @@ client.Connect("ws://127.0.0.1:8080", null,
 
 当前开发源码还提供 `ConnectJson`、`RequestJson`、`NotifyJson` 和 `OnJson`。这些入口使用 JSON 字符串收发对象，调用方可以选择自己的序列化库。现有 `JsonObject` 重载仍可用于旧代码。
 
+## 断开和重连（main）
+
+同一客户端可以在 `DISCONNECTED` 或 `ERROR` 通知中重新调用 `Connect`。通知前会清理旧连接、心跳和待响应请求。旧连接的迟到消息、关闭通知和心跳不会操作新连接。发生传输错误时，如果已在 `ERROR` 回调中重连，旧连接会跳过后续的 `DISCONNECTED` 通知。
+
+- `On` 和 `OnJson` 的推送订阅保留到客户端释放，重连时无需重复注册。
+- `Request` 和 `RequestJson` 的响应回调只属于发出请求的连接。断开后丢弃未完成的回调，不自动重发。宿主应在断线时结束等待，并在连接仍存活时自行设置业务超时。
+- 在 `CONNECTING` 通知中主动调用 `Disconnect` 可以阻止该次连接继续打开。宿主负责取消自己安排的延时重连任务。调用 `Dispose` 后须创建新客户端。
+
+通过包含修复的 GGNetwork 检出安装此目录中的 `package.json`。上面的 `websocket-v0.1.0-preview.1` 标签不包含这些重连修复。
+
 完整的服务端回环示例见 [GGFramework-Demo](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)。包和完整 GGNetwork 工程共用同一份实现。
