@@ -14,7 +14,7 @@
 
 本工程通过 UPM 固定使用 **Core v0.4.0-preview.3**。HTTP / 长连接底层可替换，UI 和日志由 `UIAdaptor` / `LogAdaptor` 委托接入；宿主可组合 GGUI 或自己的界面系统。旧长连接在收到压缩文本响应时调用 Core 的 `GZipText`。普通诊断写入 Unity Console，业务上报仍可通过 `LogAdaptor` 接入。
 
-完整依赖图、工程锁定版本和源码副本边界由[架构文档中心](https://github.com/gonglei007/GGFramework-Docs#模块关系)统一维护。
+完整依赖图、工程锁定版本和源码副本边界由[架构文档中心](https://github.com/gonglei007/GGFramework-Docs#模块关系)统一维护。 [框架迭代计划与当前任务](https://github.com/gonglei007/GGFramework-Docs/blob/main/roadmap/project-milestone-backlog.md)
 
 ## 原始 HTTP 传输预览
 
