@@ -1,5 +1,7 @@
 # GGNetwork (内测版)
 
+[Outbox 可选包](GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.outbox/README.md) 提供带持久化回调的有界上报队列，适用于支持幂等确认的消息。
+
 面向 Unity 游戏客户端的可插拔网络框架，支持 HTTP、WebSocket / Pomelo、HttpDNS、下载、异常重试与断线重连。
 
 [![Unity 6000.7.0f1](https://img.shields.io/badge/Unity-6000.7.0f1-222222?logo=unity)](https://github.com/gonglei007/GGFramework-GGNetwork/blob/main/GGNetwork/ProjectSettings/ProjectVersion.txt) [![Core dependency v0.4.0-preview.3](https://img.shields.io/badge/Core_dependency-v0.4.0--preview.3-2563eb)](https://github.com/gonglei007/GGFramework-Core/tree/v0.4.0-preview.3) [![Branch main](https://img.shields.io/badge/Branch-main-64748b)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/main)

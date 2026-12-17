@@ -1,0 +1,16 @@
+{
+  "name": "GGFramework.GGNetwork.Outbox.Tests",
+  "references": [
+    "GGFramework.GGNetwork.Outbox.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

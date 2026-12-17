@@ -1,0 +1,7 @@
+{
+  "name": "GGFramework.GGNetwork.Outbox.Runtime",
+  "rootNamespace": "GGFramework.GGNetwork.Outbox",
+  "references": [],
+  "autoReferenced": true,
+  "noEngineReferences": true
+}

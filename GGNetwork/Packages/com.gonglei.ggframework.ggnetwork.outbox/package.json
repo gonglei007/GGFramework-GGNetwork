@@ -1,0 +1,8 @@
+{
+  "name": "com.gonglei.ggframework.ggnetwork.outbox",
+  "version": "0.1.0-preview.1",
+  "displayName": "GGNetwork Outbox",
+  "description": "Bounded FIFO for idempotent messages with an injected durable snapshot writer.",
+  "unity": "2021.3",
+  "dependencies": {}
+}
