@@ -1,10 +1,10 @@
-# GGNetwork (内测版)
-
-[Outbox 可选包](GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.outbox/README.md) 提供带持久化回调的有界上报队列，适用于支持幂等确认的消息。
+# GGNetwork
 
 面向 Unity 游戏客户端的可插拔网络框架，支持 HTTP、WebSocket / Pomelo、HttpDNS、下载、异常重试与断线重连。
 
-[![Unity 6000.7.0f1](https://img.shields.io/badge/Unity-6000.7.0f1-222222?logo=unity)](https://github.com/gonglei007/GGFramework-GGNetwork/blob/main/GGNetwork/ProjectSettings/ProjectVersion.txt) [![Core dependency v0.4.0-preview.3](https://img.shields.io/badge/Core_dependency-v0.4.0--preview.3-2563eb)](https://github.com/gonglei007/GGFramework-Core/tree/v0.4.0-preview.3) [![Branch main](https://img.shields.io/badge/Branch-main-64748b)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/main)
+[![Unity 工程 6000.7.0f1](https://img.shields.io/badge/Unity_project-6000.7.0f1-222222?logo=unity)](https://github.com/gonglei007/GGFramework-GGNetwork/blob/main/GGNetwork/ProjectSettings/ProjectVersion.txt) [![Transport v0.1.0-preview.5](https://img.shields.io/badge/Transport-v0.1.0--preview.5-2563eb)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/transport-v0.1.0-preview.5) [![HttpDNS v0.1.0-preview.2](https://img.shields.io/badge/HttpDNS-v0.1.0--preview.2-2563eb)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/httpdns-v0.1.0-preview.2) [![WebSocket v0.1.0-preview.1](https://img.shields.io/badge/WebSocket-v0.1.0--preview.1-2563eb)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/websocket-v0.1.0-preview.1)
+
+**[发布状态](https://github.com/gonglei007/GGFramework-Docs/blob/main/roadmap/package-status.md#ggnetwork)**　Transport、HttpDNS 与 WebSocket 已提供公开预览。Transport `1.0.0` 候选待放行，Outbox 处于实验阶段。
 
 ## 项目导航
 
@@ -17,6 +17,8 @@
 本工程通过 UPM 固定使用 **Core v0.4.0-preview.3**。HTTP / 长连接底层可替换，UI 和日志由 `UIAdaptor` / `LogAdaptor` 委托接入；宿主可组合 GGUI 或自己的界面系统。旧长连接在收到压缩文本响应时调用 Core 的 `GZipText`。普通诊断写入 Unity Console，业务上报仍可通过 `LogAdaptor` 接入。
 
 完整依赖图、工程锁定版本和源码副本边界由[架构文档中心](https://github.com/gonglei007/GGFramework-Docs#模块关系)统一维护。 [框架迭代计划与当前任务](https://github.com/gonglei007/GGFramework-Docs/blob/main/roadmap/project-milestone-backlog.md)
+
+[Outbox 可选包](GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.outbox/README.md) 提供带持久化回调的有界上报队列，适用于支持幂等确认的消息。
 
 ## 原始 HTTP 传输预览
 
@@ -290,7 +292,7 @@ sequenceDiagram
 | **QQ 群** `242500383` | [加入交流群](https://qm.qq.com/cgi-bin/qm/qr?k=fy4Z65nE-5Jd1ay8FkJpDc9iPJyW3d38&jump_from=webapi) 点击加入游戏研发与技术交流群，群内可即时反馈问题 |
 | **GitHub Issues** | 提交 bug / 功能建议，点右上角 [New Issue](https://github.com/gonglei007/GGFramework-GGNetwork/issues) |
 
-> 内测期间，你的每一个反馈都在帮助框架变得更好。
+> 反馈问题时请附上包版本或提交号、Unity 版本、运行平台和复现步骤。
 
 ## 依赖
 
