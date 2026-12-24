@@ -27,8 +27,10 @@
 在 Unity Package Manager 中选择 **Install package from git URL**，填写：
 
 ```text
-https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.5
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.6
 ```
+
+Transport [preview.6](https://github.com/gonglei007/GGFramework-GGNetwork/releases/tag/transport-v0.1.0-preview.6) 新增 [RangeTransport](Packaging/README-transport.md#streaming-transfers-in-preview6)，用于 GGHotUpdate preview.4 的分段请求和限量写盘。单次请求只负责传输，跨镜像重试、摘要校验和断点归属由热更新层负责。
 
 包内包含 `RawHttpClient`、按实例管理的 `FileDownloadClient` 和共用的 Unity 主线程驱动。文件下载直接落盘，支持取消清理和成功后原子提交。BestHTTP 与旧协议包装由完整工程提供。HttpDNS 可单独安装并复用 Transport。[传输接入说明](Packaging/README-transport.md) · [独立导出脚本](Packaging/export-transport.mjs)
 

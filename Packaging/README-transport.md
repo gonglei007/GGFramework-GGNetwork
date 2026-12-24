@@ -3,7 +3,7 @@
 Install the preview in Unity 6000.3 through Package Manager with this Git URL.
 
 ```text
-https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.5
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.6
 ```
 
 Create one client per owner on the Unity main thread and dispose it when that
@@ -73,3 +73,7 @@ Maintainers can run `node Packaging/export-transport.mjs <new-output-directory>`
 to generate the package and source receipt. The published tag points to a
 commit that adds the generated package under `Transport/`; its parent is the
 source revision used to generate the package.
+
+## Streaming transfers in preview.6
+
+Transport preview.6 adds `RangeTransport` for Windows and Android. Create one per update session and dispose it after all workers finish. Each `ReceiveAsync` call makes one request. Use HTTPS or loopback HTTP, a private scratch file, an explicit byte cap and a deadline. Cookies, redirects and automatic decompression are off. A 206 must cover the requested suffix exactly. A 200 replaces the prefix. A 416 or invalid range marks the prefix for removal. TransferFailure exposes status, RetryAfter and DiscardPartial. The caller owns retries, cancellation, whole-file verification and promotion. See GGHotUpdate preview.4 for the complete policy. This API does not change RawHttpClient or FileDownloadClient.
