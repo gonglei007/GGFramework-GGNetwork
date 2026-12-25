@@ -2,7 +2,7 @@
 
 面向 Unity 游戏客户端的可插拔网络框架，支持 HTTP、WebSocket / Pomelo、HttpDNS、下载、异常重试与断线重连。
 
-[![Unity 工程 6000.7.0f1](https://img.shields.io/badge/Unity_project-6000.7.0f1-222222?logo=unity)](https://github.com/gonglei007/GGFramework-GGNetwork/blob/main/GGNetwork/ProjectSettings/ProjectVersion.txt) [![Transport v0.1.0-preview.5](https://img.shields.io/badge/Transport-v0.1.0--preview.5-2563eb)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/transport-v0.1.0-preview.5) [![HttpDNS v0.1.0-preview.2](https://img.shields.io/badge/HttpDNS-v0.1.0--preview.2-2563eb)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/httpdns-v0.1.0-preview.2) [![WebSocket v0.1.0-preview.1](https://img.shields.io/badge/WebSocket-v0.1.0--preview.1-2563eb)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/websocket-v0.1.0-preview.1)
+[![Unity 工程 6000.7.0f1](https://img.shields.io/badge/Unity_project-6000.7.0f1-222222?logo=unity)](https://github.com/gonglei007/GGFramework-GGNetwork/blob/main/GGNetwork/ProjectSettings/ProjectVersion.txt) [![Transport v0.1.0-preview.5](https://img.shields.io/badge/Transport-v0.1.0--preview.5-2563eb)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/transport-v0.1.0-preview.5) [![HttpDNS v0.1.0-preview.2](https://img.shields.io/badge/HttpDNS-v0.1.0--preview.2-2563eb)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/httpdns-v0.1.0-preview.2) [![WebSocket v0.1.0-preview.2](https://img.shields.io/badge/WebSocket-v0.1.0--preview.2-2563eb)](https://github.com/gonglei007/GGFramework-GGNetwork/tree/websocket-v0.1.0-preview.2)
 
 **[发布状态](https://github.com/gonglei007/GGFramework-Docs/blob/main/roadmap/package-status.md#ggnetwork)**　Transport、HttpDNS 与 WebSocket 已提供公开预览。Transport `1.0.0` 候选待放行，Outbox 处于实验阶段。
 
