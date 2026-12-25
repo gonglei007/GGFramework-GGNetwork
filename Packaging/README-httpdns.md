@@ -1,10 +1,12 @@
 # GGNetwork HttpDNS
 
+If a host-supplied clock throws while caching a response, the shared task faults and a later lookup can retry. Disposing the resolver from that callback cancels the lookup.
+
 Use Unity 6000.3 Package Manager to install both Git URLs:
 
 ```text
-https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.5
-https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/HttpDNS#httpdns-v0.1.0-preview.2
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/Transport#transport-v0.1.0-preview.6
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/HttpDNS#httpdns-v0.1.0-preview.3
 ```
 
 Add the Transport Git URL as a direct dependency. The HttpDNS package declares its compatible

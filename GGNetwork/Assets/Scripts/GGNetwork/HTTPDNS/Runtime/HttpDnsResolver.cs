@@ -145,9 +145,19 @@ namespace GGFramework.GGNetwork.HttpDns
             lock (gate)
             {
                 if (disposed) return;
-                pending.Remove(key);
-                if (answer != null) cache[key] = (answer, clock() + answer.TtlSeconds);
-                request.TrySetResult(new HttpDnsResolution(key, answer, false));
+                // Keep the request visible to Dispose while the host clock runs.
+                try
+                {
+                    if (answer != null)
+                    {
+                        double expires = clock() + answer.TtlSeconds;
+                        if (disposed) return;
+                        cache[key] = (answer, expires);
+                    }
+                    request.TrySetResult(new HttpDnsResolution(key, answer, false));
+                }
+                catch (Exception error) { request.TrySetException(error); }
+                finally { pending.Remove(key); }
             }
         }
 

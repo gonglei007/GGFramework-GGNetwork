@@ -22,6 +22,34 @@ public class TestHttpDnsResolver
     private static HttpDnsAnswer Record(string ip = "192.0.2.1") => new HttpDnsAnswer(IPAddress.Parse(ip), 2);
 
     [Test]
+    public async Task ClockFailureCompletesSharedWaitersAndAllowsRetry()
+    {
+        var response = new TaskCompletionSource<HttpDnsAnswer>();
+        var provider = new Provider { Send = _ => response.Task };
+        int ticks = 0;
+        using var resolver = new HttpDnsResolver(provider, () =>
+            ++ticks == 1 ? throw new InvalidOperationException("clock") : 10);
+        var first = resolver.ResolveAsync("example.test");
+        var second = resolver.ResolveAsync("EXAMPLE.test");
+        response.SetResult(Record());
+        Assert.AreSame(first, second);
+        Assert.AreSame(first, await Task.WhenAny(first, Task.Delay(5000)));
+        Assert.IsTrue(first.IsFaulted);
+        Assert.IsInstanceOf<InvalidOperationException>(first.Exception.InnerException);
+        Assert.IsNotNull((await resolver.ResolveAsync("example.test")).Answer);
+        Assert.AreEqual(2, provider.Calls);
+    }
+
+    [Test]
+    public void ClockDisposingResolverCancelsCurrentRequest()
+    {
+        var provider = new Provider { Send = _ => Task.FromResult(Record()) };
+        HttpDnsResolver resolver = null;
+        resolver = new HttpDnsResolver(provider, () => { resolver.Dispose(); return 0; });
+        Assert.IsTrue(resolver.ResolveAsync("example.test").IsCanceled);
+    }
+
+    [Test]
     public async Task RefreshUsesExactTtlAndFailureKeepsOriginalRoute()
     {
         double now = 10;
