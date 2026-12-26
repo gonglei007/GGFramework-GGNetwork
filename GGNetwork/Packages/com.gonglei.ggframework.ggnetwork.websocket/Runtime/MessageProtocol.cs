@@ -29,6 +29,13 @@ namespace GGFramework.GGNetwork.Socket
         private readonly Dictionary<uint, string> reqMap = new Dictionary<uint, string>();
         private readonly object reqMapLock = new object();
 
+        internal void Forget(uint id)
+        {
+            lock (reqMapLock) reqMap.Remove(id);
+        }
+
+        internal int PendingRouteCount { get { lock (reqMapLock) return reqMap.Count; } }
+
         public MessageProtocol(JsonObject dict)
         {
             if (dict != null && dict.Count > 0)

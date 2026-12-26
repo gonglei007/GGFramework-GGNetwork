@@ -41,3 +41,9 @@ preview.2 还提供 `ConnectJson`、`RequestJson`、`NotifyJson` 和 `OnJson`。
 完整的服务端回环示例见 [GGFramework-Demo](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)。包和完整 GGNetwork 工程共用同一份实现。
 
 preview.3 新增 Subscribe / SubscribeJson。释放返回的 IDisposable 仅撤销本次订阅。On / OnJson 保留到客户端销毁。断线或重连会中止旧推送中尚未分发的回调，仍有效的订阅可接收新连接的后续推送。
+
+### preview.4 单次请求
+
+`await client.RequestJsonAsync(route, json, 5000, token)` 和 `RequestAsync` 使用正整数毫秒。响应、超时、调用方取消、连接退出只允许一个结果。超时抛出 TimeoutException，断开和主动取消返回取消任务，未连接、编码及发送错误通过任务返回。取消只回收本地等待，不撤销已发往服务器的操作。重试和幂等性由业务决定。
+
+`PendingRequestCount` 用于观察未完成请求。旧 Request / RequestJson 仍只在成功时回调，最多保留 30 秒。需要区分失败原因的调用方应迁移到任务接口。

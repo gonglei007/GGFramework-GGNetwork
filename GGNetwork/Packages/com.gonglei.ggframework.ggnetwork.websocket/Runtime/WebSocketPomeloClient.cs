@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using SimpleJson;
 using UnityEngine;
 
@@ -233,7 +235,17 @@ namespace GGFramework.GGNetwork.Socket
 
             if (msg.type == MessageType.MSG_RESPONSE)
             {
-                eventManager.InvokeCallBack(msg.id, msg.data);
+                if (pending.TryGetValue(msg.id, out var request))
+                {
+                    Retire(request);
+                    if (request.Reply != null) request.Reply.TrySetResult(msg.data);
+                    else if (request.Callback != null)
+                        push = () =>
+                        {
+                            try { request.Callback(msg.data); }
+                            catch (Exception error) { Debug.LogError(error); }
+                        };
+                }
             }
             else if (msg.type == MessageType.MSG_PUSH)
             {
@@ -263,33 +275,100 @@ namespace GGFramework.GGNetwork.Socket
             throw new ArgumentException("Pomelo payload must be a JSON object.", parameter);
         }
 
+        private sealed class Pending
+        {
+            internal uint Id;
+            internal Timer Deadline;
+            internal TaskCompletionSource<JsonObject> Reply;
+            internal Action<JsonObject> Callback;
+        }
+
+        private readonly Dictionary<uint, Pending> pending = new();
+        public int PendingRequestCount { get { lock (stateLock) return pending.Count; } }
+        internal int PendingRouteCount { get { lock (stateLock) return messageProtocol?.PendingRouteCount ?? 0; } }
+
+        // Called under stateLock. A timer queued before disposal cannot retire a reused id.
+        private bool Retire(Pending request)
+        {
+            if (!pending.TryGetValue(request.Id, out var current) || current != request) return false;
+            pending.Remove(request.Id);
+            messageProtocol?.Forget(request.Id);
+            request.Deadline.Dispose();
+            return true;
+        }
+
+        private void Expire(object state)
+        {
+            var request = (Pending)state;
+            lock (stateLock)
+                if (Retire(request)) request.Reply?.TrySetException(new TimeoutException("Pomelo request timed out."));
+        }
+
+        private void Begin(string route, JsonObject msg, Pending request, int timeoutMs)
+        {
+            lock (stateLock)
+            {
+                if (eventManager == null) throw new ObjectDisposedException(nameof(WebSocketPomeloClient));
+                if (state != WsNetWorkState.CONNECTED || messageProtocol == null || ws == null || !ws.IsOpen)
+                    throw new InvalidOperationException("Pomelo is not connected.");
+                if (string.IsNullOrEmpty(route)) throw new ArgumentException("Route required.", nameof(route));
+                if (request == null)
+                {
+                    Send(PackageType.PKG_DATA, messageProtocol.Encode(route, 0, msg ?? new JsonObject()));
+                    return;
+                }
+                do { request.Id = reqId++; if (reqId == 0) reqId = 1; }
+                while (pending.ContainsKey(request.Id));
+                request.Deadline = new Timer(Expire, request, Timeout.Infinite, Timeout.Infinite);
+                pending.Add(request.Id, request);
+                try
+                {
+                    var data = messageProtocol.Encode(route, request.Id, msg ?? new JsonObject());
+                    request.Deadline.Change(timeoutMs, Timeout.Infinite);
+                    ws.SendBinary(PackageProtocol.Encode(PackageType.PKG_DATA, data));
+                }
+                catch
+                {
+                    if (Retire(request)) throw;
+                }
+            }
+        }
+
+        public async Task<JsonObject> RequestAsync(string route, JsonObject msg, int timeoutMs,
+            CancellationToken cancellationToken = default)
+        {
+            if (timeoutMs <= 0) throw new ArgumentOutOfRangeException(nameof(timeoutMs));
+            cancellationToken.ThrowIfCancellationRequested();
+            var request = new Pending { Reply = new TaskCompletionSource<JsonObject>(
+                TaskCreationOptions.RunContinuationsAsynchronously) };
+            Begin(route, msg, request, timeoutMs);
+            using (cancellationToken.Register(() =>
+            {
+                lock (stateLock)
+                    if (Retire(request)) request.Reply.TrySetCanceled(cancellationToken);
+            }))
+                return await request.Reply.Task.ConfigureAwait(false);
+        }
+
+        public async Task<string> RequestJsonAsync(string route, string json, int timeoutMs,
+            CancellationToken cancellationToken = default)
+        {
+            var reply = await RequestAsync(route, ParsePayload(json, nameof(json)), timeoutMs,
+                cancellationToken).ConfigureAwait(false);
+            return reply?.ToString();
+        }
+
+        // Existing callback APIs remain success-only and now have a finite lifetime.
         public void Request(string route, JsonObject msg, Action<JsonObject> callback)
         {
-            SendMessage(route, msg, callback, true);
+            try { Begin(route, msg, new Pending { Callback = callback }, 30000); }
+            catch (Exception error) { Debug.LogWarning("[WS] request: " + error.Message); }
         }
 
         public void Notify(string route, JsonObject msg)
         {
-            SendMessage(route, msg, null, false);
-        }
-
-        private void SendMessage(string route, JsonObject msg, Action<JsonObject> callback, bool request)
-        {
-            lock (stateLock)
-            {
-                if (state != WsNetWorkState.CONNECTED || messageProtocol == null || ws == null || !ws.IsOpen) return;
-                uint id = request ? reqId++ : 0;
-                if (reqId == 0) reqId = 1;
-                byte[] data;
-                try { data = messageProtocol.Encode(route, id, msg ?? new JsonObject()); }
-                catch (Exception e)
-                {
-                    Debug.LogError("[WS] encode fail: " + e.Message);
-                    return;
-                }
-                if (request) eventManager.AddCallBack(id, callback);
-                Send(PackageType.PKG_DATA, data);
-            }
+            try { Begin(route, msg, null, 0); }
+            catch (Exception error) { Debug.LogWarning("[WS] notify: " + error.Message); }
         }
 
         public void On(string route, Action<JsonObject> action) => Subscribe(route, action);
@@ -367,6 +446,12 @@ namespace GGFramework.GGNetwork.Socket
             ws = null;
             if (stream != null) { stream.Dispose(); stream = null; }
             if (handshake != null) { handshake.StopHeartBeat(); handshake = null; }
+            foreach (var request in pending.Values)
+            {
+                request.Deadline.Dispose();
+                request.Reply?.TrySetCanceled();
+            }
+            pending.Clear();
             messageProtocol = null;
             eventManager?.ClearCallbacks();
             transport?.Dispose();

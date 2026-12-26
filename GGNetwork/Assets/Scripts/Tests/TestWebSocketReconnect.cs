@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using GGFramework.GGNetwork.Socket;
 using NUnit.Framework;
 using UnityEngine;
@@ -19,7 +21,12 @@ public class TestWebSocketReconnect
         public readonly List<byte[]> Sent = new List<byte[]>();
 
         public void Connect(string url) => IsOpen = true;
-        public void SendBinary(byte[] data) => Sent.Add(data);
+        public bool FailSend;
+        public void SendBinary(byte[] data)
+        {
+            if (FailSend) throw new InvalidOperationException("send failed");
+            Sent.Add(data);
+        }
         public void Close() => OnClosed?.Invoke();
         public void Fail() => OnError?.Invoke("test failure");
         public void Receive(PackageType type, params byte[] body) =>
@@ -84,6 +91,67 @@ public class TestWebSocketReconnect
             Assert.AreEqual(1, third);
         }
         handle.Dispose();
+    }
+
+    [Test]
+    public void HundredTimeoutsRemoveCallbacksAndRoutesWhileSocketStaysOpen()
+    {
+        var transport = new Transport();
+        using var client = new WebSocketPomeloClient(() => transport);
+        client.Connect("test", null, null);
+        transport.Handshake();
+        var tasks = new Task<string>[100];
+        for (int i = 0; i < tasks.Length; i++)
+            tasks[i] = client.RequestJsonAsync("echo", "{}", 40);
+        Assert.True(SpinWait.SpinUntil(() => Array.TrueForAll(tasks, t => t.IsCompleted), 10000));
+        foreach (var t in tasks) Assert.IsInstanceOf<TimeoutException>(t.Exception?.InnerException);
+        Assert.Zero(client.PendingRequestCount);
+        Assert.Zero(client.PendingRouteCount);
+        transport.Receive(PackageType.PKG_DATA, 4, 1, 123, 125);
+        Assert.True(transport.IsOpen);
+    }
+
+    [Test]
+    public void SingleCancelAndLateRepliesCannotCompleteAnotherRequest()
+    {
+        var transport = new Transport();
+        using var client = new WebSocketPomeloClient(() => transport);
+        client.Connect("test", null, null);
+        transport.Handshake();
+        using var cancel = new CancellationTokenSource();
+        var first = client.RequestAsync("a", null, 5000, cancel.Token);
+        var second = client.RequestJsonAsync("b", "{}", 5000);
+        cancel.Cancel();
+        Assert.Throws<TaskCanceledException>(() => first.GetAwaiter().GetResult());
+        transport.Receive(PackageType.PKG_DATA, 4, 1, 123, 125);
+        Assert.False(second.IsCompleted);
+        Assert.AreEqual(1, client.PendingRequestCount);
+        transport.Receive(PackageType.PKG_DATA, 4, 2, 123, 125);
+        transport.Receive(PackageType.PKG_DATA, 4, 2, 123, 125);
+        Assert.AreEqual("{}", second.GetAwaiter().GetResult());
+        Assert.Zero(client.PendingRequestCount);
+        Assert.Zero(client.PendingRouteCount);
+        Assert.True(transport.IsOpen);
+    }
+
+    [Test]
+    public void FailedStartAndDisconnectLeaveNoPendingRequests()
+    {
+        var transport = new Transport();
+        using var client = new WebSocketPomeloClient(() => transport);
+        Assert.Throws<InvalidOperationException>(() => client.RequestAsync("a", null, 5000).GetAwaiter().GetResult());
+        client.Connect("test", null, null);
+        transport.Handshake();
+        Assert.Catch<Exception>(() => client.RequestAsync(new string('x', 256), null, 5000).GetAwaiter().GetResult());
+        transport.FailSend = true;
+        Assert.Throws<InvalidOperationException>(() => client.RequestAsync("a", null, 5000).GetAwaiter().GetResult());
+        Assert.Zero(client.PendingRequestCount);
+        Assert.Zero(client.PendingRouteCount);
+        transport.FailSend = false;
+        var pending = client.RequestAsync("a", null, 5000);
+        transport.Close();
+        Assert.Throws<TaskCanceledException>(() => pending.GetAwaiter().GetResult());
+        Assert.Zero(client.PendingRequestCount);
     }
 
     [TestCase("close")]
