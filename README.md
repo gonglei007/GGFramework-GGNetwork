@@ -18,7 +18,7 @@
 
 完整依赖图、工程锁定版本和源码副本边界由[架构文档中心](https://github.com/gonglei007/GGFramework-Docs#模块关系)统一维护。 [框架迭代计划与当前任务](https://github.com/gonglei007/GGFramework-Docs/blob/main/roadmap/project-milestone-backlog.md)
 
-[Outbox 可选包](GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.outbox/README.md) 提供带持久化回调的有界上报队列，适用于支持幂等确认的消息。
+[Outbox 可选包](GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.outbox/README.md) 提供带持久化回调的有界上报队列，适用于支持幂等确认的消息。`outbox-v0.1.0-preview.2` 默认拒绝满队写入，旧 Enqueue 满队会抛错。仅可丢弃队列显式选择替换队首。宿主可用 GGData 做快照落盘。
 
 ## 原始 HTTP 传输预览
 

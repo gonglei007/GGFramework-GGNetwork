@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 namespace GGFramework.GGNetwork.Outbox
 {
+    public enum EnqueueResult { Added, Duplicate, Full }
+
     /// <summary>Single-owner FIFO for idempotent reports. The adapter persists a complete
     /// snapshot or throws. It also classifies replies and supplies the time and retry policy.
     /// Records are immutable for the duration of their membership.</summary>
@@ -13,6 +15,7 @@ namespace GGFramework.GGNetwork.Outbox
         readonly Func<T, string> key;
         readonly Func<T, long> timestamp;
         readonly Action<IReadOnlyList<T>> persist;
+        bool writing;
         List<T> rows = new List<T>();
         public int Count => rows.Count;
         public T Head => Count == 0 ? null : rows[0];
@@ -28,13 +31,15 @@ namespace GGFramework.GGNetwork.Outbox
             this.key = key ?? throw new ArgumentNullException(nameof(key));
             this.timestamp = timestamp ?? throw new ArgumentNullException(nameof(timestamp));
             this.persist = persist ?? throw new ArgumentNullException(nameof(persist));
+            if (restored == null) throw new ArgumentNullException(nameof(restored));
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var item in restored)
             {
                 Validate(item);
                 if (seen.Add(key(item))) rows.Add(item);
             }
-            Trim(rows);
+            if (rows.Count > capacity)
+                throw new ArgumentException("Snapshot exceeds capacity. Migrate or increase capacity before opening.", nameof(restored));
         }
 
         void Validate(T item)
@@ -44,33 +49,58 @@ namespace GGFramework.GGNetwork.Outbox
 
         void Commit(List<T> next)
         {
-            persist(next.AsReadOnly());
-            rows = next;
+            if (writing) throw new InvalidOperationException("Reentrant outbox write.");
+            writing = true;
+            try
+            {
+                persist(next.AsReadOnly());
+                if (next.Count == 0 || !ReferenceEquals(Head, next[0])) RetryAt = 0;
+                rows = next;
+            }
+            finally { writing = false; }
         }
 
-        void Trim(List<T> next)
-        {
-            if (next.Count > capacity) next.RemoveRange(0, next.Count - capacity);
-        }
-
+        /// <summary>Returns false for duplicates. A full queue throws instead of losing a pending report.</summary>
         public bool Enqueue(T item)
         {
+            var result = TryEnqueue(item);
+            if (result == EnqueueResult.Full) throw new InvalidOperationException("Outbox is full.");
+            return result == EnqueueResult.Added;
+        }
+
+        /// <summary>Rejects overflow without writing. Retain the unsent item on Full.</summary>
+        public EnqueueResult TryEnqueue(T item) => Add(item, false, out _);
+
+        /// <summary>Only for a queue of disposable reports. Returns the evicted head after a successful write.</summary>
+        public bool EnqueueDroppingOldest(T item, out T evicted) =>
+            Add(item, true, out evicted) == EnqueueResult.Added;
+
+        EnqueueResult Add(T item, bool allowDrop, out T evicted)
+        {
+            evicted = null;
             Validate(item);
-            if (rows.Exists(row => key(row) == key(item))) return false;
-            var next = new List<T>(rows) { item };
-            Trim(next);
+            if (rows.Exists(row => key(row) == key(item))) return EnqueueResult.Duplicate;
+            bool full = Count == capacity;
+            if (full && !allowDrop) return EnqueueResult.Full;
+            var removed = full ? Head : null;
+            var next = new List<T>(rows);
+            if (full) next.RemoveAt(0);
+            next.Add(item);
             Commit(next);
-            return true;
+            evicted = removed;
+            return EnqueueResult.Added;
         }
 
         public void Prune(long now)
         {
+            if (now < long.MinValue + maxAge) return;
             var next = rows.FindAll(item => timestamp(item) > now - maxAge);
             if (next.Count != Count) Commit(next);
         }
 
         public bool Resolve(T sent, bool terminal, double retryAt)
         {
+            if (writing) throw new InvalidOperationException("Reentrant outbox resolve.");
             if (sent == null || !ReferenceEquals(Head, sent)) return false;
             if (terminal)
             {
@@ -78,7 +108,7 @@ namespace GGFramework.GGNetwork.Outbox
                 next.RemoveAt(0);
                 Commit(next);
             }
-            RetryAt = terminal ? 0 : retryAt;
+            else RetryAt = retryAt;
             return true;
         }
     }
