@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SimpleJson;
 using UnityEngine;
 
@@ -95,13 +96,14 @@ namespace GGFramework.GGNetwork.Socket
                 var transport = createTransport();
                 var handshakeService = new HandShakeService(new ConnectionSession(this, transport));
                 ws = transport;
-                stream = new PackageStream(OnPackage);
+                var inbox = new Inbox();
+                stream = new PackageStream(inbox.Frames.Enqueue);
                 handshake = handshakeService;
                 transport.OnConnected += () => WithTransport(transport,
                     () => handshakeService.Request(user, handshakeCallback));
                 transport.OnError += error => WithTransport(transport, () => OnWsError(error));
                 transport.OnClosed += () => WithTransport(transport, OnWsClosed);
-                transport.OnDataReceived += data => WithTransport(transport, () => OnWsData(data));
+                transport.OnDataReceived += data => OnWsData(transport, inbox, data);
                 ChangeState(WsNetWorkState.CONNECTING);
                 if (generation != attempt) return;
                 try { transport.Connect(url); }
@@ -121,9 +123,45 @@ namespace GGFramework.GGNetwork.Socket
             }
         }
 
-        private void OnWsData(byte[] data)
+        // One drainer per connection keeps coalesced and reentrant frames in wire order.
+        private sealed class Inbox
         {
-            if (stream != null) stream.Feed(data);
+            internal readonly Queue<Package> Frames = new();
+            internal bool Draining;
+        }
+
+        private void OnWsData(IWebSocketTransport transport, Inbox inbox, byte[] data)
+        {
+            lock (stateLock)
+            {
+                if (ws != transport) return;
+                stream.Feed(data);
+                if (inbox.Draining) return;
+                inbox.Draining = true;
+            }
+            try
+            {
+                while (true)
+                {
+                    Action push;
+                    lock (stateLock)
+                    {
+                        if (ws != transport || inbox.Frames.Count == 0)
+                        {
+                            inbox.Frames.Clear();
+                            inbox.Draining = false;
+                            return;
+                        }
+                        OnPackage(inbox.Frames.Dequeue(), out push);
+                    }
+                    push?.Invoke();
+                }
+            }
+            catch
+            {
+                lock (stateLock) inbox.Draining = false;
+                throw;
+            }
         }
 
         private void OnWsError(string msg)
@@ -141,8 +179,9 @@ namespace GGFramework.GGNetwork.Socket
             ChangeState(WsNetWorkState.DISCONNECTED);
         }
 
-        private void OnPackage(Package pkg)
+        private void OnPackage(Package pkg, out Action push)
         {
+            push = null;
             switch (pkg.type)
             {
                 case PackageType.PKG_HANDSHAKE:
@@ -175,7 +214,7 @@ namespace GGFramework.GGNetwork.Socket
                 case PackageType.PKG_DATA:
                     if (handshake != null && handshake.HeartBeatService != null)
                         handshake.HeartBeatService.ResetTimeout();
-                    ProcessMessageBody(pkg.body);
+                    ProcessMessageBody(pkg.body, out push);
                     break;
 
                 case PackageType.PKG_KICK:
@@ -185,8 +224,9 @@ namespace GGFramework.GGNetwork.Socket
             }
         }
 
-        private void ProcessMessageBody(byte[] body)
+        private void ProcessMessageBody(byte[] body, out Action push)
         {
+            push = null;
             if (messageProtocol == null) return;
             Message msg = messageProtocol.Decode(body);
             if (msg == null) return;
@@ -197,7 +237,7 @@ namespace GGFramework.GGNetwork.Socket
             }
             else if (msg.type == MessageType.MSG_PUSH)
             {
-                eventManager.InvokeOnEvent(msg.route, msg.data);
+                push = eventManager.PreparePush(msg.route, msg.data);
             }
         }
 
@@ -252,12 +292,17 @@ namespace GGFramework.GGNetwork.Socket
             }
         }
 
-        public void On(string route, Action<JsonObject> action)
+        public void On(string route, Action<JsonObject> action) => Subscribe(route, action);
+
+        public IDisposable SubscribeJson(string route, Action<string> callback) =>
+            Subscribe(route, ToJsonCallback(callback));
+
+        public IDisposable Subscribe(string route, Action<JsonObject> action)
         {
             lock (stateLock)
             {
                 if (eventManager == null) throw new ObjectDisposedException(nameof(WebSocketPomeloClient));
-                eventManager.AddOnEvent(route, action);
+                return eventManager.Subscribe(route, action);
             }
         }
 

@@ -39,3 +39,5 @@ preview.2 还提供 `ConnectJson`、`RequestJson`、`NotifyJson` 和 `OnJson`。
 旧版 `websocket-v0.1.0-preview.1` 可用于回退。重连隔离和待处理回调清理从 preview.2 起提供。
 
 完整的服务端回环示例见 [GGFramework-Demo](https://github.com/gonglei007/GGFramework-Demo/blob/main/documents/websocket-showcase.md)。包和完整 GGNetwork 工程共用同一份实现。
+
+preview.3 新增 Subscribe / SubscribeJson。释放返回的 IDisposable 仅撤销本次订阅。On / OnJson 保留到客户端销毁。断线或重连会中止旧推送中尚未分发的回调，仍有效的订阅可接收新连接的后续推送。

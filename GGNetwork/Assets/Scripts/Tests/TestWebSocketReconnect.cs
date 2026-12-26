@@ -38,6 +38,54 @@ public class TestWebSocketReconnect
         }
     }
 
+    [TestCase("dispose")]
+    [TestCase("disconnect")]
+    [TestCase("reconnect")]
+    [TestCase("unsubscribe")]
+    public void RetiringConnectionOrSubscriptionInsidePushStopsStaleDelivery(string mode)
+    {
+        var old = new Transport();
+        var next = new Transport();
+        var transports = new Queue<Transport>(new[] { old, next });
+        using var client = new WebSocketPomeloClient(transports.Dequeue);
+        int first = 0, second = 0, third = 0;
+        IDisposable handle = null;
+        bool underLock = false;
+        var gate = typeof(WebSocketPomeloClient).GetField("stateLock",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(client);
+        client.OnJson("p", _ =>
+        {
+            underLock |= System.Threading.Monitor.IsEntered(gate);
+            if (++first != 1) return;
+            switch (mode)
+            {
+                case "dispose": client.Dispose(); break;
+                case "disconnect": client.Disconnect(WsNetWorkState.DISCONNECTED, true); break;
+                case "reconnect": client.Connect("next", null, null); break;
+                default: handle.Dispose(); handle.Dispose(); break;
+            }
+        });
+        handle = client.SubscribeJson("p", _ => second++);
+        client.On("p", _ => third++);
+        client.Connect("old", null, null);
+        old.Handshake();
+        old.Receive(PackageType.PKG_DATA, 6, 1, (byte)'p', 123, 125);
+        Assert.IsFalse(underLock);
+        Assert.AreEqual(1, first);
+        Assert.AreEqual(0, second);
+        Assert.AreEqual(mode == "unsubscribe" ? 1 : 0, third);
+        if (mode == "reconnect")
+        {
+            next.Handshake();
+            old.Receive(PackageType.PKG_DATA, 6, 1, (byte)'p', 123, 125);
+            next.Receive(PackageType.PKG_DATA, 6, 1, (byte)'p', 123, 125);
+            Assert.AreEqual(2, first);
+            Assert.AreEqual(1, second);
+            Assert.AreEqual(1, third);
+        }
+        handle.Dispose();
+    }
+
     [TestCase("close")]
     [TestCase("error")]
     [TestCase("kick")]

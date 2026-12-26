@@ -14,7 +14,15 @@ namespace GGFramework.GGNetwork.Socket
     public class EventManager : IDisposable
     {
         private readonly Dictionary<uint, Action<JsonObject>> callBackMap = new Dictionary<uint, Action<JsonObject>>();
-        private readonly Dictionary<string, List<Action<JsonObject>>> eventMap = new Dictionary<string, List<Action<JsonObject>>>();
+        private readonly Dictionary<string, List<Subscription>> eventMap = new();
+        private long epoch;
+
+        private sealed class Subscription : IDisposable
+        {
+            public Action<JsonObject> Callback;
+            public Action Remove;
+            public void Dispose() => System.Threading.Interlocked.Exchange(ref Remove, null)?.Invoke();
+        }
         private readonly object lockObj = new object();
 
         public void AddCallBack(uint id, Action<JsonObject> callback)
@@ -45,41 +53,72 @@ namespace GGFramework.GGNetwork.Socket
             return false;
         }
 
-        public void AddOnEvent(string eventName, Action<JsonObject> callback)
+        public void AddOnEvent(string eventName, Action<JsonObject> callback) =>
+            Subscribe(eventName, callback);
+
+        internal IDisposable Subscribe(string route, Action<JsonObject> callback)
         {
-            if (string.IsNullOrEmpty(eventName) || callback == null) return;
+            var sub = new Subscription();
+            if (string.IsNullOrEmpty(route) || callback == null) return sub;
             lock (lockObj)
             {
-                List<Action<JsonObject>> list;
-                if (!eventMap.TryGetValue(eventName, out list))
+                if (!eventMap.TryGetValue(route, out var list)) eventMap[route] = list = new();
+                sub.Callback = callback;
+                list.Add(sub);
+                sub.Remove = () =>
                 {
-                    list = new List<Action<JsonObject>>();
-                    eventMap[eventName] = list;
-                }
-                list.Add(callback);
+                    lock (lockObj)
+                    {
+                        sub.Callback = null;
+                        list.Remove(sub);
+                        if (list.Count == 0 && eventMap.TryGetValue(route, out var active) && active == list)
+                            eventMap.Remove(route);
+                    }
+                };
+                return sub;
             }
         }
 
-        /// <summary>触发推送事件。返回是否存在订阅。</summary>
         public bool InvokeOnEvent(string route, JsonObject data)
         {
-            List<Action<JsonObject>> list;
+            var dispatch = PreparePush(route, data);
+            dispatch?.Invoke();
+            return dispatch != null;
+        }
+
+        // Capture while decoding, validate again before each listener. Never invoke user code under lockObj.
+        internal Action PreparePush(string route, JsonObject data)
+        {
+            Subscription[] snapshot;
+            long captured;
             lock (lockObj)
             {
-                if (!eventMap.TryGetValue(route, out list)) return false;
-                // 复制快照，避免回调中再次增删订阅导致迭代异常。
-                list = new List<Action<JsonObject>>(list);
+                if (!eventMap.TryGetValue(route, out var list)) return null;
+                captured = epoch;
+                snapshot = list.ToArray();
             }
-            foreach (Action<JsonObject> action in list)
+            return () =>
             {
-                try { action.Invoke(data); } catch (Exception e) { UnityEngine.Debug.LogError(e); }
-            }
-            return true;
+                foreach (var sub in snapshot)
+                {
+                    Action<JsonObject> callback;
+                    lock (lockObj)
+                    {
+                        if (epoch != captured) return;
+                        callback = sub.Callback;
+                    }
+                    try { callback?.Invoke(data); } catch (Exception e) { UnityEngine.Debug.LogError(e); }
+                }
+            };
         }
 
         internal void ClearCallbacks()
         {
-            lock (lockObj) callBackMap.Clear();
+            lock (lockObj)
+            {
+                epoch++;
+                callBackMap.Clear();
+            }
         }
 
         public void Dispose()
@@ -87,6 +126,9 @@ namespace GGFramework.GGNetwork.Socket
             lock (lockObj)
             {
                 callBackMap.Clear();
+                epoch++;
+                foreach (var list in eventMap.Values)
+                    foreach (var sub in list) { sub.Callback = null; sub.Remove = null; }
                 eventMap.Clear();
             }
         }
