@@ -7,6 +7,12 @@
       "dependencies": {},
       "hash": "7bb636fafc54521676da4e7ac08a7d98e4ad9876"
     },
+    "com.gonglei.ggframework.ggnetwork.outbox": {
+      "version": "file:com.gonglei.ggframework.ggnetwork.outbox",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
     "com.gonglei.ggframework.ggnetwork.websocket": {
       "version": "file:com.gonglei.ggframework.ggnetwork.websocket",
       "depth": 0,
