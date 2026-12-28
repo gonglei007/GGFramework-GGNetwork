@@ -5,6 +5,15 @@ const blob = Buffer.alloc(512*1024, 97);
 const counts={};
 const srv=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://127.0.0.1');
+ if (u.pathname === '/observe') {
+   const event = name => fs.appendFileSync(process.argv[2] + '.events', Date.now() + ' ' + name + '\n');
+   event('received');
+   res.on('finish', () => event('sent'));
+   const delay = u.searchParams.get('case') === 'pending' ? 22000 : 450;
+   const timer = setTimeout(() => res.end('observed'), delay);
+   res.on('close', () => { clearTimeout(timer); event('closed'); });
+   return;
+ }
  const key=u.searchParams.get('id');
  if(key)counts[key]=(counts[key]??0)+1;
  if(u.pathname==='/count'){ res.end(String(counts[u.searchParams.get('key')]??0)); return; }

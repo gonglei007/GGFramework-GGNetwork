@@ -68,6 +68,62 @@ public sealed class TransportAcceptance : MonoBehaviour
 
     bool NoPart() => !Directory.EnumerateFiles(data, ".ggdownload-*.part").Any();
 
+    // The worker samples only the monotonic clock and atomic counters, never Unity objects.
+    sealed class Heartbeat : IDisposable
+    {
+        readonly System.Diagnostics.Stopwatch clock;
+        readonly ManualResetEvent stop = new ManualResetEvent(false);
+        readonly Thread thread;
+        long lastPoll, maxDelay, maxTick, ticks;
+        public Heartbeat(System.Diagnostics.Stopwatch timer)
+        {
+            clock = timer;
+            thread = new Thread(Sample) { IsBackground = true };
+            thread.Start();
+        }
+        public void Poll(long now) => Interlocked.Exchange(ref lastPoll, now);
+        void Sample()
+        {
+            long previous = 0;
+            while (!stop.WaitOne(50))
+            {
+                long now = clock.ElapsedMilliseconds;
+                maxDelay = Math.Max(maxDelay, now - Interlocked.Read(ref lastPoll));
+                maxTick = Math.Max(maxTick, now - previous);
+                previous = now;
+                ticks++;
+            }
+        }
+        public string Summary()
+        {
+            stop.Set();
+            thread.Join();
+            return $"worker ticks={ticks} maxPollAgeMs={maxDelay} maxTickMs={maxTick}";
+        }
+        public void Dispose()
+        {
+            stop.Set();
+            thread.Join();
+            stop.Dispose();
+        }
+    }
+
+    // Test-only instrumentation for Mono. Observe the exact operation, not another GET.
+    static UnityWebRequestAsyncOperation Observe(RawHttpExchange exchange, bool detach)
+    {
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var field = typeof(RawHttpExchange).GetField("operation", flags);
+        var operation = (UnityWebRequestAsyncOperation)field.GetValue(exchange);
+        if (detach)
+        {
+            var method = typeof(RawHttpExchange).GetMethod("OnCompleted", flags);
+            operation.completed -= (Action<AsyncOperation>)method.CreateDelegate(typeof(Action<AsyncOperation>), exchange);
+        }
+        return operation;
+    }
+
+
     // Time the actual public API. No certificate override, retry or second Transport send.
     IEnumerator CheckHttps(RawHttpClient client)
     {
@@ -79,16 +135,32 @@ public sealed class TransportAcceptance : MonoBehaviour
             url != $"https://127.0.0.1:{target.Port}/")
             throw new ArgumentException("Unexpected example endpoint");
         bool paired = Environment.GetCommandLineArgs().Contains("--paired");
-        using var tls = client.Create(new RawHttpRequest(url, timeoutSeconds: requestSeconds));
+        string scenario = Environment.GetCommandLineArgs().Contains("--observe") ? Arg("--observe") : "https";
+        bool detach = scenario == "missed" || scenario == "cancel";
+        if (scenario != "https")
+        {
+            if (paired || !new Uri(endpoint).IsLoopback ||
+                !new[] { "normal", "pending", "freeze", "missed", "cancel" }.Contains(scenario))
+                throw new ArgumentException("Invalid local observation case");
+            url = endpoint + "/observe?case=" + scenario;
+        }
+        // Only the silent HTTP fixture must outlive the 15 s observer. Public HTTPS stays at 12 s.
+        int timeout = scenario == "pending" ? 20 : requestSeconds;
+        using var tls = client.Create(new RawHttpRequest(url, timeoutSeconds: timeout));
         using var control = paired ? UnityWebRequest.Get(url) : null;
         string trace = Path.Combine(data, "timing.txt");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         void Mark(string message) => File.AppendAllText(trace,
             $"{clock.ElapsedMilliseconds} {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()} {message}\n");
         int started = client.StartedCount, released = client.ReleasedNativeCount;
-        Mark("begin");
+        using var pulse = new Heartbeat(clock);
+        Mark($"begin scenario={scenario} timeout={timeout}");
         var task = tls.SendAsync();
-        Mark($"sent count={client.StartedCount - started}");
+        long sent = clock.ElapsedMilliseconds;
+        var op = Observe(tls, detach);
+        long witness = -1;
+        if (op != null) op.completed += _ => Interlocked.Exchange(ref witness, clock.ElapsedMilliseconds);
+        Mark($"sent count={client.StartedCount - started} returnedMs={sent} detached={detach}");
         if (paired)
         {
             control.timeout = requestSeconds;
@@ -96,12 +168,30 @@ public sealed class TransportAcceptance : MonoBehaviour
             Mark("control-sent");
         }
         bool observed = false, compared = !paired, valid = false;
-        long last = 0, gap = 0;
+        long last = 0, gap = 0, nativeDone = -1, firstPending = -1;
+        bool froze = false;
+        int pendingFrames = 0;
         while (true)
         {
             long now = clock.ElapsedMilliseconds;
             gap = Math.Max(gap, now - last);
             last = now;
+            pulse.Poll(now);
+            if (scenario == "freeze" && !froze && now >= 100)
+            {
+                froze = true;
+                Mark("freeze");
+                Thread.Sleep(15500);
+                yield return null;
+                continue;
+            }
+            if (op != null && op.isDone && nativeDone < 0) nativeDone = now;
+            if (!tls.IsDone && nativeDone >= 0)
+            {
+                if (firstPending < 0) firstPending = now;
+                pendingFrames++;
+                if (scenario == "cancel") tls.Abort();
+            }
             if (!observed && tls.IsDone)
             {
                 var response = tls.Response;
@@ -123,11 +213,26 @@ public sealed class TransportAcceptance : MonoBehaviour
             if ((observed && compared) || now >= observeMs) break;
             yield return null;
         }
+        Mark(pulse.Summary());
+        Mark($"operation doneMs={nativeDone} eventMs={Interlocked.Read(ref witness)} firstPendingMs={firstPending} " +
+            $"pendingFrames={pendingFrames} task={task.Status} exchangeDone={tls.IsDone}");
         Mark($"end maxFrameGapMs={gap} inFlight={client.InFlightCount} observed={observed} controlDone={compared}");
         if (!observed)
         {
             tls.Abort();
-            Mark($"watchdog released={client.ReleasedNativeCount - released} inFlight={client.InFlightCount}");
+            Mark($"watchdog released={client.ReleasedNativeCount - released} inFlight={client.InFlightCount} " +
+                $"cancelled={task.IsCanceled}");
+        }
+        if (scenario != "https")
+        {
+            // Keep fixture results distinct from external acceptance, including the late 200 case.
+            bool clean = client.StartedCount == started + 1 && client.ReleasedNativeCount == released + 1 &&
+                client.InFlightCount == 0 && tls.Response.CompletionThreadId == main;
+            bool success = observed && task.IsCompletedSuccessfully && tls.Response.StatusCode == 200 &&
+                tls.Response.Text == "observed" && clock.ElapsedMilliseconds < observeMs;
+            bool passedCase = clean && (scenario == "cancel" ? task.IsCanceled && observed : success);
+            Finish(passedCase, "fixture-" + scenario);
+            yield break;
         }
         Check(valid, observed ? "verified HTTPS using default certificate handler " +
             tls.Response.StatusCode + " " + tls.Response.Result : "timeout HTTPS");

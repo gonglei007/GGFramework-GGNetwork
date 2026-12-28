@@ -74,13 +74,39 @@ def curl_phase(probe):
     return 'after-tls'
 
 
+def observation(trace):
+    # Timestamp the exact operation. A second request can never establish its state.
+    op = trace.get('operation')
+    raw = trace.get('transport')
+    deadline = 'watchdog' in trace or (raw is not None and raw['ms'] >= 15000)
+    if not op or 'worker' not in trace or 'end' not in trace:
+        return 'observer-deadline' if deadline else 'no-operation-sample'
+    gap = int(trace['end']['maxFrameGapMs'])
+    worker = trace['worker']
+    age, tick = int(worker['maxPollAgeMs']), int(worker['maxTickMs'])
+    if deadline and gap >= 1000 and age >= 1000 and tick < 500:
+        return 'main-loop-gap'
+    if int(op['pendingFrames']) > 0:
+        if deadline:
+            return 'native-done-exchange-pending'
+        if raw and raw['cancelled'] == 'True':
+            return 'cancelled-after-native'
+        return 'completed-after-native'
+    if deadline:
+        if ('watchdog' in trace and int(op['doneMs']) < 0 and int(op['eventMs']) < 0
+                and gap < 1000 and tick < 500 and int(worker.get('ticks', 0)) > 0):
+            return 'native-still-pending'
+        return 'observer-deadline'
+    return 'observed'
+
+
 def classify(row):
     # Never substitute either reference client for the request under test.
     trace = row['timing']
     if row['loopback'] != 29:
         return 'loopback-incomplete'
-    if 'watchdog' in trace:
-        return 'observer-deadline'
+    if 'watchdog' in trace or trace.get('transport', {}).get('ms', 0) >= 15000:
+        return observation(trace)
     if row['pass']:
         return 'transport-passed'
     raw, native = trace.get('transport', {}), trace.get('native', {})
@@ -97,7 +123,7 @@ def classify(row):
     return 'inconclusive'
 
 
-def attempt(build, work, host, legacy_no_proxy=False, paired=False, with_curl=False):
+def attempt(build, work, host, legacy_no_proxy=False, paired=False, with_curl=False, scenario=None):
     exe = build/'player/TransportAcceptance.exe'
     data = work/'data'
     data.mkdir(parents=True)
@@ -121,6 +147,10 @@ def attempt(build, work, host, legacy_no_proxy=False, paired=False, with_curl=Fa
                 '--transport-https', url, '--transport-data', data]
         if paired:
             args.append('--paired')
+        if scenario:
+            if paired or with_curl:
+                raise ValueError('Use a separate process for loopback observations')
+            args.extend(['--observe', scenario])
         player = spawn(args, env)
         row["playerStartUtcMs"] = time.time_ns() // 1000000
         until = time.monotonic() + 60
@@ -143,7 +173,13 @@ def attempt(build, work, host, legacy_no_proxy=False, paired=False, with_curl=Fa
     row['pass'] = (row['exit'] == 0 and len(lines) == 34 and lines[:3] ==
                    ['result=PASS', 'status=complete', 'checks=30'] and lines[4:-1] == completed
                    and valid_transport(row))
+    row['observation'] = observation(row['timing'])
     row['diagnosis'] = classify(row)
+    if scenario:
+        row['scenario'] = scenario
+        row['diagnosis'] = row['observation']
+        row['events'] = [[int(at), name] for at, name in
+                         (line.split() for line in (work/'port.txt.events').read_text().splitlines())]
     row['curlPhase'] = curl_phase(row.get('curl'))
     row['report'] = hashlib.sha256(report.read_bytes()).hexdigest() if lines else None
     # The earlier 1 s loopback timeout is intentional. Do not export raw networking logs.

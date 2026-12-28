@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recover completed raw requests on the Unity main thread if completion notification is missed. No resend or timeout change.
+
 - Document the standalone package boundary and migration from preview.5.
 - Keep the existing assembly and script identifiers. Distribution terms and the release support matrix are pending.
 

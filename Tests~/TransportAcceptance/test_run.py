@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from run import classify, curl_phase, environment, valid_transport
+from run import observation, classify, curl_phase, environment, valid_transport
 
 
 class TransportChecks(unittest.TestCase):
@@ -44,6 +44,40 @@ class TransportChecks(unittest.TestCase):
         self.assertFalse(valid_transport(self.row))
         self.row['timing']['watchdog'] = {}
         self.assertEqual(classify(self.row), 'observer-deadline')
+
+    def test_same_request_deadline_evidence(self):
+        trace = self.row['timing']
+        del trace['transport']
+        trace['watchdog'] = {}
+        trace['end']['maxFrameGapMs'] = '5'
+        trace['worker'] = dict(maxPollAgeMs='4', maxTickMs='52', ticks='270')
+        trace['operation'] = dict(doneMs='-1', eventMs='-1', pendingFrames='0')
+        self.assertEqual(classify(self.row), 'native-still-pending')
+        trace['operation'].update(eventMs='460')
+        self.assertEqual(classify(self.row), 'observer-deadline')
+        trace['operation'].update(doneMs='461', pendingFrames='200')
+        self.assertEqual(classify(self.row), 'native-done-exchange-pending')
+
+    def test_late_success_requires_independent_heartbeat(self):
+        trace = self.row['timing']
+        trace['transport']['ms'] = 15600
+        trace['end']['maxFrameGapMs'] = '15500'
+        trace['worker'] = dict(maxPollAgeMs='15480', maxTickMs='15490')
+        trace['operation'] = dict(doneMs='15600', eventMs='15600', pendingFrames='0')
+        self.assertFalse(valid_transport(self.row))
+        self.assertEqual(classify(self.row), 'observer-deadline')
+        trace['worker']['maxTickMs'] = '51'
+        self.assertEqual(classify(self.row), 'main-loop-gap')
+
+    def test_completion_lag_is_not_a_timeout(self):
+        trace = self.row['timing']
+        trace['end']['maxFrameGapMs'] = '5'
+        trace['worker'] = dict(maxPollAgeMs='2', maxTickMs='51')
+        trace['operation'] = dict(doneMs='119', eventMs='120', pendingFrames='1')
+        self.assertEqual(observation(trace), 'completed-after-native')
+        trace['transport']['cancelled'] = 'True'
+        self.assertEqual(observation(trace), 'cancelled-after-native')
+        self.assertFalse(valid_transport(self.row))
 
     def test_missing_local_results_or_cleanup(self):
         self.row['loopback'] = 28

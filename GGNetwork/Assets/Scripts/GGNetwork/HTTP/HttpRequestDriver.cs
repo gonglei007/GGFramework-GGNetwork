@@ -21,6 +21,7 @@ class HttpRequestDriver : MonoBehaviour
     readonly object rawGate = new object();
     readonly HashSet<RawHttpExchange> raw = new HashSet<RawHttpExchange>();
     readonly HashSet<FileDownloadClient> downloads = new HashSet<FileDownloadClient>();
+    readonly List<RawHttpExchange> rawUpdates = new List<RawHttpExchange>();
     readonly List<FileDownloadClient> downloadUpdates = new List<FileDownloadClient>();
     bool disabled, destroyed;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -82,6 +83,11 @@ class HttpRequestDriver : MonoBehaviour
     {
         while (queue.TryDequeue(out var action))
             try { action?.Invoke(); } catch (Exception error) { Debug.LogError("[HTTP] dispatch exception: " + error.Message); }
+
+        // Completion removes entries from raw. Never dispatch while enumerating it or holding rawGate.
+        lock (rawGate) rawUpdates.AddRange(raw);
+        try { foreach (var exchange in rawUpdates) exchange.PollCompletion(); }
+        finally { rawUpdates.Clear(); }
 
         lock (rawGate) downloadUpdates.AddRange(downloads);
         try { foreach (var owner in downloadUpdates) owner.AdvanceDownloads(); }

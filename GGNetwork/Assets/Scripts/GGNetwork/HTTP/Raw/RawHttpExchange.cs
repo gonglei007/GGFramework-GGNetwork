@@ -18,6 +18,7 @@ namespace GGFramework.GGNetwork.Transport
         UnityWebRequest native;
         UnityWebRequestAsyncOperation operation;
         CancellationTokenRegistration cancellation;
+        bool observedDone;
         int sendRequested,terminal,finished,abortRequested;
         public RawHttpResponse Response {get;private set;}
         public bool IsDone=>Volatile.Read(ref finished)!=0;
@@ -61,9 +62,18 @@ namespace GGFramework.GGNetwork.Transport
             }
             catch(Exception error){Finish(RawHttpResponse.Failed(descriptor.Url,error.Message));}
         }
+        internal void PollCompletion()
+        {
+            // Main thread only. Give Unity's completion callback one update to run.
+            // A missed callback must not leave an already completed request tracked forever.
+            var current = operation;
+            if (current == null || Volatile.Read(ref terminal) != 0 || !current.isDone) return;
+            if (!observedDone) { observedDone = true; return; }
+            OnCompleted(current);
+        }
         void OnCompleted(AsyncOperation _)
         {
-            if(IsDone)return;
+            if (Volatile.Read(ref terminal) != 0) return;
             if (Volatile.Read(ref abortRequested) != 0)
             {
                 CancelOnMain();

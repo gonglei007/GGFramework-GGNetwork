@@ -9,7 +9,7 @@ Windows x64 Mono，Unity 6000.3.13f1 或 6000.7.0f1。使用 Python 3.12、Node.
 ```powershell
 $tools = 'Tests~/TransportAcceptance'
 $editor = 'E:/UnityEditors/6000.7.0f1/Editor/Unity.exe'
-$archive = 'D:/packages/com.gonglei.ggframework.ggnetwork.transport-1.0.0-pre.1.tgz'
+$archive = 'D:/packages/com.gonglei.ggframework.ggnetwork.transport-1.0.0-pre.2.tgz'
 $out = Join-Path $env:TEMP ('transport-' + [guid]::NewGuid().ToString('N'))
 python -B -m unittest discover -s $tools -p 'test_*.py'
 if ($LASTEXITCODE) { throw 'Gate tests failed' }
@@ -38,3 +38,26 @@ if ($LASTEXITCODE -or $comparisonExit) { throw 'Inspect sample.json for each tri
 - `sample.json` 中 `timing` 按事件记录单调毫秒和 UTC 毫秒。`sent` 时刻是调用返回，`transport` 是首次观察完成，`end` 给出最大轮询间隔和在途数。`observer-deadline` 表示观察超期，和底层返回连接错误分开处理。`investigate-transport` 需要比对同轮 curl 和 player.log，单次分歧不足以证明封装缺陷。不要提交本机原始日志。
 - `stall.py` 只监听 127.0.0.1 随机端口，接收连接后保持静默。先单独测 Transport，再并排测。只有在 29 项回环成功、外部步骤按期失败、请求已释放且没有误报成功时反例才通过。并排时核对两或三条实际连接，单独测时必须恰好一条。
 - 公网不可达时保留失败，记录站点、时间、构件与网络环境。后续复验使用新目录。禁止借延长超时、忽略证书错误、自动换站或重试覆盖首败。
+
+## 区分 15 秒观察超期
+
+仅在 Windows Mono 测试 Player 中通过反射观察同一次发送的原生操作。诊断线程每 50 ms 采样主线程轮询时间，不调用 Unity API。用相同验收源码分别构建旧包和新包。在独立输出目录重复运行，每轮启动五个 Player。
+
+```powershell
+python "$tools/observe.py" "$out/old/clean" "$out/before" --before --rounds 2
+if ($LASTEXITCODE) { throw 'Check baseline observations' }
+python "$tools/observe.py" "$out/build/clean" "$out/after" --rounds 2
+if ($LASTEXITCODE) { throw 'Inspect fixture samples' }
+```
+
+| 场景 | 必须看到的信号 |
+| --- | --- |
+| normal | 回环 200，单次释放。原生 isDone 允许比事件早一帧。 |
+| missed | 只摘除 Transport 事件处理器，保留同一操作的独立事件记录。旧包到期仍挂起，新包通过主线程更新完成。 |
+| cancel | 同样摘除处理器，在第一次观察到原生完成时取消，任务必须取消。 |
+| pending | 仅此回环请求的原生上限设为 20 秒，服务器延迟 22 秒。15 秒时原生未完成，观察器取消并释放。 |
+| freeze | 主线程暂停 15.5 秒，服务端在停顿期间写完响应，恢复后看到的 200 仍被拒绝。 |
+
+`sample.json` 内 `timing.operation` 的 `doneMs` 是主线程首次看到 isDone 的时间，`eventMs` 是独立事件到达时间，均不能当作网络收包时刻。主线程轮询间隔与后台看到的轮询停顿均达 1 秒且后台采样间隔小于 500 ms 时，超期标为 `main-loop-gap`。若线程共同停顿、记录不全或仅见短暂时差，保留不确定性。`native-still-pending` 无法进一步断言具体网络阶段。`native-done-exchange-pending` 表示观察到原生完成而封装仍挂起。只有受控摘除事件的实验能直接说明该故障机制。
+
+回环反例预期 Player 可能非零退出，由 observe.py 核对退出码、一次发送、服务端事件、任务终态和释放。所有回环场景的公网 pass 必须为 false。不要将这些场景混入公网通过率。生产代码不含反射、故障注入或后台采样线程。
