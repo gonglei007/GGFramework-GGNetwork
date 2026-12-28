@@ -22,6 +22,8 @@
 
 ## 原始 HTTP 传输预览
 
+[独立 Player 验收与 HTTPS 分段计时](Tests~/TransportAcceptance/README.md)
+
 宿主需要保留自身 HTTP 契约时，可使用同一规范源的 `GGFramework.GGNetwork.Transport`：`RawHttpClient` 负责请求归属，`RawHttpExchange` 负责单次发送、取消、响应快照与原生释放，`HttpRequestDriver` 统一在 Unity 主线程执行。旧 UnityWebRequest 后端也使用这条传输，原高层 JSON、头字段和错误策略仍由原接口处理。
 
 在 Unity Package Manager 中选择 **Install package from git URL**，填写：
