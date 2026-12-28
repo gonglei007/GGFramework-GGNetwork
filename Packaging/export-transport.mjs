@@ -15,6 +15,8 @@ await fs.mkdir(output);
 await fs.mkdir(staging);
 
 const map = [
+    ['Packaging/CHANGELOG-transport.md', 'CHANGELOG.md'],
+    ['Packaging/CHANGELOG-transport.md.meta', 'CHANGELOG.md.meta'],
     ['Packaging/transport-package.json', 'package.json'],
     ['Packaging/transport-package.json.meta', 'package.json.meta'],
     ['Packaging/README-transport.md', 'README.md'],

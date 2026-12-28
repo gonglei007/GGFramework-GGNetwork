@@ -77,3 +77,14 @@ source revision used to generate the package.
 ## Streaming transfers in preview.6
 
 Transport preview.6 adds `RangeTransport` for Windows and Android. Create one per update session and dispose it after all workers finish. Each `ReceiveAsync` call makes one request. Use HTTPS or loopback HTTP, a private scratch file, an explicit byte cap and a deadline. Cookies, redirects and automatic decompression are off. A 206 must cover the requested suffix exactly. A 200 replaces the prefix. A 416 or invalid range marks the prefix for removal. TransferFailure exposes status, RetryAfter and DiscardPartial. The caller owns retries, cancellation, whole-file verification and promotion. See GGHotUpdate preview.4 for the complete policy. This API does not change RawHttpClient or FileDownloadClient.
+
+## Upgrade and rollback
+
+Keep `GGFramework.GGNetwork.Runtime` and pin the package in the host manifest.
+Raw HTTP and FileDownloadClient use UnityWebRequest. RangeTransport uses HttpClient.
+The host owns verified promotion and cleanup of range scratch files. Check both
+paths before rollout. To roll back, restore the previous consumer code and lock
+together. A host using RangeTransport needs at least preview.6.
+
+The standalone archive excludes HttpDNS, WebSocket, BestHTTP and application
+adapters. Release licensing and supported platforms await confirmation.
