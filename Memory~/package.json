@@ -1,0 +1,10 @@
+{
+  "name": "com.gonglei.ggframework.ggnetwork.memory",
+  "version": "0.1.0",
+  "displayName": "GGFramework GGNetwork Memory",
+  "unity": "6000.3",
+  "dependencies": {
+    "com.gonglei.ggframework.ggnetwork.transport": "0.1.0-preview.6",
+    "com.gonglei.ggframework.core.memory": "0.1.0"
+  }
+}
