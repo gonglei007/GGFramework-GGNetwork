@@ -3,7 +3,7 @@
 在 Unity 6000.3 的 Package Manager 中选择 **Install package from git URL**，输入以下地址。
 
 ```text
-https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket#websocket-v0.1.0-preview.2
+https://github.com/gonglei007/GGFramework-GGNetwork.git?path=/GGNetwork/Packages/com.gonglei.ggframework.ggnetwork.websocket#websocket-v0.1.0-preview.4
 ```
 
 自定义程序集需要引用 `GGFramework.GGNetwork.WebSocket`。包内提供 `SimpleJson.JsonObject`。从源码快照迁移时，移除原 WebSocket 源码及项目内同名的 SimpleJson 副本。
@@ -28,7 +28,10 @@ client.Connect("ws://127.0.0.1:8080", null,
 
 preview.2 还提供 `ConnectJson`、`RequestJson`、`NotifyJson` 和 `OnJson`。这些入口使用 JSON 字符串收发对象，调用方可以选择自己的序列化库。现有 `JsonObject` 重载仍可用于旧代码。
 
-## 断开和重连（preview.2）
+<a id="断开和重连main"></a>
+<a id="断开和重连preview2"></a>
+
+## 断开和重连
 
 同一客户端可以在 `DISCONNECTED` 或 `ERROR` 通知中重新调用 `Connect`。通知前会清理旧连接、心跳和待响应请求。旧连接的迟到消息、关闭通知和心跳不会操作新连接。发生传输错误时，如果已在 `ERROR` 回调中重连，旧连接会跳过后续的 `DISCONNECTED` 通知。
 
